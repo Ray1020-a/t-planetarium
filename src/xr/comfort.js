@@ -10,7 +10,11 @@ export function createComfort(camera) {
   fade.position.z = -0.12;
   fade.renderOrder = 1000;
   fade.visible = false;
-  camera.add(fade);
+  // In a group with a high order, so it also covers panels that sort in front.
+  const top = new THREE.Group();
+  top.renderOrder = 1000;
+  top.add(fade);
+  camera.add(top);
 
   const vigMat = new THREE.MeshBasicMaterial({ map: vignetteTexture(), transparent: true, opacity: 0, depthTest: false, depthWrite: false, toneMapped: false });
   const vignette = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.3), vigMat);

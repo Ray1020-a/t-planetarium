@@ -391,6 +391,7 @@
       "ring": {
         "innerKm": 74658,
         "outerKm": 136775,
+        "thicknessM": 10,
         "texture": "2k_saturn_ring_alpha.png",
         "source": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/satringfact.html"
       },

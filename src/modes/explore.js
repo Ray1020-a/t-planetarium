@@ -200,7 +200,7 @@ export function createExploreMode({ space, camera, rig, bodies, cfg, interaction
       return r > Rp - W / 2 + 0.25 && r < Rp + W / 2 - 0.25;
     });
 
-    cur = { id, group, model, hotspots, spinBase, labelK, info: null, start: start.clone().add(center), body };
+    cur = { consolePanel, id, group, model, hotspots, spinBase, labelK, info: null, start: start.clone().add(center), body };
     return { spawn: cur.start, look: center.clone() };
   }
 
@@ -242,6 +242,9 @@ export function createExploreMode({ space, camera, rig, bodies, cfg, interaction
     enter,
     exit,
     dims,
+    showConsole(v) {
+      if (cur) cur.consolePanel.group.visible = v;
+    },
     get active() {
       return !!cur;
     },

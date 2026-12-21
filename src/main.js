@@ -29,6 +29,8 @@ import { createDebugPanel } from './ui/debugPanel.js';
 import { placeInFront } from './ui/panel3d.js';
 import { setupXR } from './xr/setupXR.js';
 import { createComfort, createSchoolFader } from './xr/comfort.js';
+import { createBgm } from './audio/bgm.js';
+import { createGuide } from './guide/guide.js';
 import { createLogger, ID_PATTERN } from './logging/logger.js';
 
 const params = new URLSearchParams(location.search);
@@ -170,6 +172,15 @@ function placeVisitor({ x, z, look }) {
   else camera.rotation.set(0, 0, 0);
   faceTowards(look);
 }
+// Clicks a button inside one booth (its card or its compare button).
+function clickIn(boothId, buttonId) {
+  const g = booths.booths.get(boothId).group;
+  const inside = (o) => {
+    for (let p = o; p; p = p.parent) if (p === g) return true;
+    return false;
+  };
+  return interaction.clickWhere((o) => o.userData.buttonId === buttonId && inside(o));
+}
 // The booths and decor would stand in front of the measure line.
 function showExhibits(v) {
   booths.group.visible = v;
@@ -309,6 +320,88 @@ async function returnHome(id) {
   busy = false;
 }
 
+// ---------- Tutorial, automatic tour and music ----------
+const guide = createGuide({
+  bodies,
+  camera,
+  rig,
+  interaction,
+  comfort,
+  logger,
+  path: decorLayout.path,
+  scaleWalk: decorLayout.scaleWalk,
+  floorY,
+  eyeHeight,
+  scene: () => activeScene,
+  mode: () => mode,
+  isVR: () => renderer.xr.isPresenting,
+  isComfort: () => comfortMode,
+  hasFocus: () => desktop.isLocked || testMode,
+  placeVisitor,
+  // With a card open, look between the model and the card.
+  boothView(id, withCard) {
+    const v = booths.viewpoint(id);
+    const { group, place } = booths.booths.get(id);
+    if (withCard) v.look.add(new THREE.Vector3(0.36 * (place.cardSide ?? -1), 0, 0).applyQuaternion(group.quaternion));
+    return v;
+  },
+  openCard,
+  closeCard,
+  compare: (id) => clickIn(id, 'compare'),
+  startMeasure,
+  logScale: () => measure.setScale('log'),
+  startVoyage,
+  returnHome,
+  // The tour moves the visitor; the mode panels would sit behind its subtitles.
+  holdVisitor() {
+    desktop.setWalkable(null);
+    interaction.setTeleport(null);
+  },
+  hideModePanels(on) {
+    measure.showPanel(!on);
+    explore.showConsole(!on);
+  },
+  releaseVisitor() {
+    this.hideModePanels(false);
+    if (mode === 'explore') return; // the platform has its own movement rules
+    interaction.setTeleport(schoolTeleport);
+    desktop.setWalkable(schoolWalk);
+  },
+});
+const bgm = createBgm({
+  onChange() {
+    $('mute').textContent = `音樂：${bgm.muted ? '關' : '開'}`;
+    $('music-credit').textContent = bgm.credit;
+  },
+});
+$('mute').addEventListener('click', () => bgm.toggle());
+const toggleMusic = () => toast(`音樂：${bgm.toggle() ? '關' : '開'}`);
+
+// Starts the chosen way to visit: for a new participant, or when another way was picked.
+let pendingWay = true;
+for (const r of document.querySelectorAll('input[name=way]')) r.addEventListener('change', () => (pendingWay = true));
+async function launchWay() {
+  if (!pendingWay) return guide.setPaused(false);
+  pendingWay = false;
+  guide.stop();
+  await wait(0.6); // VR: the headset pose arrives a few frames after the session starts
+  while (busy) await wait(0.2);
+  if (measure.active) await endMeasure(measure.id);
+  if (explore.active) {
+    const c = comfortMode;
+    comfortMode = true; // straight back, no flight
+    await returnHome(explore.id);
+    comfortMode = c;
+  }
+  closeCard();
+  const [lx, lz] = decorLayout.spawn.lookAt;
+  placeVisitor({ ...decorLayout.spawn, look: new THREE.Vector3(lx, floorY + eyeHeight, lz) });
+  const way = document.querySelector('input[name=way]:checked').value;
+  if (way === 'tutorial') guide.startTutorial();
+  else if (way === 'tour') guide.startTour();
+  if (!desktop.isLocked && !renderer.xr.isPresenting) guide.setPaused(true);
+}
+
 // ---------- Start screen: participant ID, comfort mode, CSV export ----------
 function refreshStart() {
   $('log-count').textContent = logger.count();
@@ -324,7 +417,9 @@ function beginVisit() {
   if (logger.participant?.id !== id) {
     logger.finish();
     logger.start(id);
+    pendingWay = true;
   }
+  bgm.start();
   comfortMode = $('comfort').checked;
   return true;
 }
@@ -342,9 +437,11 @@ $('clear').addEventListener('click', () => {
 desktop.controls.addEventListener('lock', () => {
   $('start').style.display = 'none';
   document.body.classList.add('locked');
+  launchWay();
 });
 desktop.controls.addEventListener('unlock', () => {
   document.body.classList.remove('locked');
+  guide.setPaused(true);
   if (!renderer.xr.isPresenting && !shotMode) {
     $('start').style.display = 'block';
     refreshStart();
@@ -353,13 +450,17 @@ desktop.controls.addEventListener('unlock', () => {
 renderer.xr.addEventListener('sessionstart', () => {
   beginVisit();
   $('start').style.display = 'none';
+  pendingWay = true;
+  launchWay();
 });
 renderer.xr.addEventListener('sessionend', () => {
+  guide.stop();
   logger.finish();
   $('start').style.display = 'block';
   refreshStart();
 });
 window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyM' && desktop.isLocked) toggleMusic();
   if (e.code === 'KeyC' && desktop.isLocked) {
     comfortMode = !comfortMode;
     $('comfort').checked = comfortMode;
@@ -368,10 +469,10 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('pagehide', () => logger.finish());
 
-// VR: the left grip toggles the performance panel on the left controller.
+// VR: the left grip toggles the performance panel on the left controller, the right grip the music.
 for (const c of interaction.controllers) {
   c.addEventListener('connected', (e) => e.data.handedness === 'left' && c.add(debugPanel.vrPanel));
-  c.userData.onSqueeze = (ctrl) => ctrl.userData.handedness === 'left' && debugPanel.toggleVR();
+  c.userData.onSqueeze = (ctrl) => (ctrl.userData.handedness === 'left' ? debugPanel.toggleVR() : toggleMusic());
 }
 
 // ---------- Frame loop ----------
@@ -389,6 +490,7 @@ function tick(dt) {
   measure?.update(t);
   voyage?.update(dt, t);
   explore?.update(t);
+  guide.update(dt);
   camera.getWorldPosition(headPos);
   if (activeScene === space.scene) space.backdrop.update(t, headPos);
   interaction.update();
@@ -529,15 +631,13 @@ try {
       },
       click: (buttonId) => interaction.clickWhere((o) => o.userData.buttonId === buttonId),
       clickObject: (name) => interaction.clickWhere((o) => o.name === name),
-      // Click a button inside one booth (its card or its compare button).
-      clickIn(boothId, buttonId) {
-        const g = booths.booths.get(boothId).group;
-        const inside = (o) => {
-          for (let p = o; p; p = p.parent) if (p === g) return true;
-          return false;
-        };
-        return interaction.clickWhere((o) => o.userData.buttonId === buttonId && inside(o));
+      clickIn,
+      guide,
+      bgm,
+      get measureScale() {
+        return measure.scale;
       },
+      place: (x, z, look) => placeVisitor({ x, z, look: new THREE.Vector3(...look) }),
       viewBooth(id, dist = 1.6, side = 0) {
         const vp = booths.viewpoint(id, dist);
         const b = booths.booths.get(id).group.position;

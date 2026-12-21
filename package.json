@@ -20,7 +20,8 @@
     "shoot-vr": "node scripts/shoot-vr.mjs",
     "shoot-explore": "node scripts/shoot-explore.mjs",
     "verify-data": "node scripts/verify-data.mjs",
-    "shoot-cards": "node scripts/shoot-cards.mjs"
+    "shoot-cards": "node scripts/shoot-cards.mjs",
+    "shoot-guide": "node scripts/shoot-guide.mjs"
   },
   "dependencies": {
     "three": "^0.169.0",

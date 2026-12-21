@@ -19,5 +19,12 @@
 ## 天體數據
 見 `src/data/bodies.json` 各筆 `source`（NASA NSSDC Planetary Fact Sheet 等）。
 
+## 背景音樂
+- 預設：`src/audio/ambient.js` 即時產生的環境音，為本專題原創。
+- 使用者可在自己的電腦放入音檔（`local-assets/bgm/`）。音檔**不包含在本專案中**，也不會上傳。使用 C418 專輯時的標示：
+  - Minecraft – Volume Alpha，C418，℗ 2011 C418，版權屬原權利人
+  - 本專題為學校作業、非商業使用，與 C418、Mojang、Microsoft 無關，也未取得其背書
+  - 以上是來源標示，不代表已取得授權
+
 ## 其他
 星座、星系、星軌、展示台等裝飾皆為程式產生，無外部素材。沒有貼圖的恆星表面與冥王星表面也是程式畫的示意圖，不是真實地圖。

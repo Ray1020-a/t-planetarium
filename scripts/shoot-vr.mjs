@@ -23,6 +23,12 @@ await page.click('#vr-button');
 await run(() => document.body.classList.add('shot'));
 await page.waitForFunction(() => window.__app.xrPresenting, null, { timeout: 30000 });
 console.log('✓ 模擬 Quest 3 進入 VR');
+// Entering VR starts the chosen way to visit: the tutorial, by default.
+await page.waitForFunction(() => window.__app.guide.kind === 'tutorial', null, { timeout: 30000 });
+await frames();
+await page.screenshot({ path: `${OUT}/vr-00-tutorial.png` });
+console.log('✓ 進入 VR 後出現使用教學');
+await run(() => window.__app.guide.stop());
 // Right controller slightly forward and to the right, pointing ahead.
 await run(() => {
   const r = window.__xrDevice.controllers.right;

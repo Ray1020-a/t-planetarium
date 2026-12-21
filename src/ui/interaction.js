@@ -15,6 +15,7 @@ export function createInteraction({ renderer, camera, rig, desktop, getScene, cr
   const center = new THREE.Vector2(0, 0);
   let teleport = null; // { surfaces: Object3D[] | null, test(point) → bool, floorY }
   let enabled = true;
+  let filter = null; // while the tour runs: only objects it allows can be pointed at
 
   function add(obj, onClick) {
     clickables.set(obj, onClick);
@@ -36,7 +37,7 @@ export function createInteraction({ renderer, camera, rig, desktop, getScene, cr
   // Nearest clickable hit along the current ray. Panels (userData.isPanel) block what is behind them.
   function pick() {
     const list = [];
-    for (const obj of clickables.keys()) if (visibleInScene(obj)) list.push(obj);
+    for (const obj of clickables.keys()) if (visibleInScene(obj) && (!filter || filter(obj))) list.push(obj);
     // Panel faces sit next to their buttons.
     const blockers = new Set();
     for (const o of list) if (o.userData.buttonId) for (const s of o.parent.children) if (s.userData.isPanel) blockers.add(s);
@@ -150,6 +151,9 @@ export function createInteraction({ renderer, camera, rig, desktop, getScene, cr
     reticle,
     setEnabled(v) {
       enabled = v;
+    },
+    setFilter(fn) {
+      filter = fn;
     },
     setTeleport(cfg) {
       teleport = cfg;

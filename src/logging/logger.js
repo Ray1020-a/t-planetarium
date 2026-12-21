@@ -13,6 +13,8 @@ const EVENT_NAMES = {
   explore: '參觀天體',
   hotspot: '熱點',
   compare: '與地球比大小',
+  tutorial: '使用教學',
+  tour: '自動導覽',
   session: '總參觀時間',
 };
 

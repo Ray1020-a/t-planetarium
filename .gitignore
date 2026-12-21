@@ -1,4 +1,11 @@
 *.glb
+# 背景音樂由使用者自行放置，不得上傳
+local-assets/bgm/
+*.mp3
+*.m4a
+*.ogg
+*.flac
+*.wav
 node_modules/
 dist/
 .DS_Store

@@ -35,6 +35,7 @@ export function createMeasureMode({ scene, camera, boothLayout, bodies, cfg, int
   const at = (d, lift = 0, side = 0) => origin.clone().addScaledVector(dir, d).addScaledVector(across, side).setY(origin.y + lift);
   const eyeD = cfg.view.a - origin.dot(dir); // the viewer's place along the line (negative: behind Earth)
 
+  let panelShown = true; // the tour hides the control panel
   let state = null; // { id, scale, content, panel }
   let savedBackground = null;
   const pulses = [];
@@ -218,6 +219,7 @@ export function createMeasureMode({ scene, camera, boothLayout, bodies, cfg, int
     if (pose) panel.group.position.copy(pose.position), panel.group.quaternion.copy(pose.quaternion);
     else placeInFront(panel.group, camera, 1.3, -0.62);
     state.panel = panel;
+    panel.group.visible = panelShown;
     state.content.add(panel.group);
     group.add(state.content);
     // three.js takes the draw order from the innermost group, so set it on all of them.
@@ -254,6 +256,17 @@ export function createMeasureMode({ scene, camera, boothLayout, bodies, cfg, int
       backdrop.group.visible = false;
       scene.background = savedBackground;
       await schoolFader.to(1, instant ? 0.01 : cfg.fadeSeconds);
+    },
+    setScale,
+    get scale() {
+      return state?.scale;
+    },
+    showPanel(v) {
+      panelShown = v;
+      if (state?.panel) state.panel.group.visible = v;
+    },
+    get id() {
+      return state?.id;
     },
     get active() {
       return !!state;
