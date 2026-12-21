@@ -73,5 +73,61 @@
     "xfFurnSpk_label",
     "xfFurnSpk_panel",
     "xfFurnSpk_knob"
-  ]
+  ],
+  "booths": {
+    "note": "攤位排列參數（公尺，A 軸＝講台往教室後方）。lecternA 由講台 xfFurnLect 的位置量得。",
+    "lecternA": -1.75,
+    "firstRowGap": 1.35,
+    "rowSpacing": 1.45,
+    "visitorOffset": 0.75,
+    "standClearance": 0.55,
+    "visitorClearance": 0.45,
+    "minSpacing": 1.3,
+    "maxSpacing": 2,
+    "measureLineHeight": 2.05,
+    "standHeight": 0.85,
+    "modelHeight": 1.35,
+    "modelRadius": 0.19,
+    "obstacles": [
+      {
+        "a": 2.67,
+        "b": 28.15,
+        "r": 0.6,
+        "note": "協作坊中間的柱子（網格座標 A/B，約 1.1 m 寬）；介紹卡避開它"
+      }
+    ]
+  },
+  "measure": {
+    "wallOpacity": 0.1,
+    "fadeSeconds": 1.5,
+    "maxRealLength": 60,
+    "logMetersPerDecade": 0.55
+  },
+  "voyage": {
+    "countdownSeconds": 3,
+    "flightSeconds": 7,
+    "segmentSeconds": 2.6,
+    "segmentPause": 1.1,
+    "segmentLength": 160,
+    "startKm": 10000,
+    "interstellarAboveKm": 6000000000
+  },
+  "explore": {
+    "radius": {
+      "sphere": 3,
+      "star": 3.2,
+      "belt": 3,
+      "comet": 2.4,
+      "ring": 5,
+      "shell": 5,
+      "probe": 2.2,
+      "core": 5,
+      "galaxy": 5
+    },
+    "platformWidth": 2.6,
+    "eyeToCenter": 1.6,
+    "radiusById": {
+      "saturn": 2.2
+    }
+  }
 }

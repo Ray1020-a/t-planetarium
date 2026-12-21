@@ -171,7 +171,9 @@ const ratio = bodies.constants.basketballScale.ratio;
 const SUN_S = 0.6; // the Sun stands a little way along the trail, beside it
 const scaleWalk = [];
 for (const id of decor.scaleWalk.bodies) {
-  const meters = (byId[id].distanceFromSunMkm * 1e9) / ratio; // Mkm → m, then scale
+  const b = byId[id];
+  const sunKm = b.id === 'sun' ? 0 : b.distanceFromSunMkm != null ? b.distanceFromSunMkm * 1e6 : b.distance.km;
+  const meters = (sunKm * 1000) / ratio; // km → m, then scale
   const s = SUN_S + meters;
   if (s > pathLength) throw new Error(`${id} 的比例距離 ${meters.toFixed(1)} m 超過星軌長度 ${pathLength.toFixed(1)} m`);
   const p = at(s);

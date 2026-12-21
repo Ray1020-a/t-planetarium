@@ -18,23 +18,68 @@
         position: fixed; inset: 0; display: grid; place-items: center;
         color: #cfe3ff; font-size: 20px; letter-spacing: 0.05em; z-index: 10; pointer-events: none;
       }
-      #start-overlay {
-        position: fixed; left: 50%; bottom: 72px; transform: translateX(-50%); z-index: 5;
-        padding: 14px 22px; border-radius: 12px; cursor: pointer;
-        background: rgba(8, 14, 40, 0.82); color: #e6efff; border: 1px solid rgba(120, 170, 255, 0.7);
-        font-size: 16px; line-height: 1.6; text-align: center;
+      #start {
+        position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6;
+        width: min(460px, 90vw); padding: 26px 30px; border-radius: 16px;
+        background: rgba(8, 14, 40, 0.92); color: #e6efff; border: 1px solid rgba(120, 170, 255, 0.7);
+        font-size: 16px; line-height: 1.7; display: none;
       }
-      #start-overlay b { color: #7fd4ff; }
-      body.shot #start-overlay, body.shot #vr-button, body.shot #loading { display: none !important; }
+      #start h1 { margin: 0 0 6px; font-size: 26px; color: #fff; }
+      #start .hint { color: #9fb6e0; font-size: 14px; }
+      #start label { display: block; margin-top: 14px; }
+      #start input[type=text] {
+        width: 100%; box-sizing: border-box; margin-top: 4px; padding: 10px 12px; font: inherit; font-size: 20px;
+        border-radius: 8px; border: 1px solid #5b8cff; background: #0b1636; color: #fff; letter-spacing: 0.1em;
+      }
+      #start .row { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+      #start button {
+        flex: 1; padding: 11px 14px; font: inherit; font-weight: 700; border-radius: 8px; cursor: pointer;
+        border: 1px solid #7fd4ff; background: #13285a; color: #fff;
+      }
+      #start button.primary { background: #7fd4ff; color: #06122e; }
+      #start button:disabled { opacity: 0.45; cursor: not-allowed; }
+      #start .error { color: #ff9ab0; min-height: 1.5em; font-size: 14px; }
+      #start .admin { margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(120,170,255,0.3); font-size: 14px; color: #9fb6e0; }
+      #crosshair {
+        position: fixed; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%;
+        background: rgba(255,255,255,0.75); z-index: 4; pointer-events: none; display: none;
+      }
+      #crosshair.active { background: #ffe08a; width: 14px; height: 14px; margin: -7px 0 0 -7px; box-shadow: 0 0 8px #ffb347; }
+      body.locked #crosshair { display: block; }
+      #toast {
+        position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 7; padding: 8px 16px; border-radius: 8px;
+        background: rgba(8,14,40,0.9); color: #e6efff; border: 1px solid #5b8cff; font-size: 15px; display: none;
+      }
+      body.shot #start, body.shot #vr-button, body.shot #loading, body.shot #crosshair, body.shot #toast { display: none !important; }
+      body.no-vr-yet #vr-button { display: none !important; }
     </style>
   </head>
-  <body>
+  <body class="no-vr-yet">
     <div id="app"></div>
     <div id="loading">載入校園模型中…</div>
-    <div id="start-overlay">
-      <b>點一下畫面開始</b><br />
-      滑鼠轉視角・WASD 移動（Shift 加速）・Esc 放開滑鼠・<b>~</b> 效能面板
-    </div>
+    <div id="crosshair"></div>
+    <div id="toast"></div>
+    <form id="start" autocomplete="off">
+      <h1>VR 校園天文館</h1>
+      <div class="hint">走進協作坊，22 個天體從講台往後由近到遠排列。點天體看介紹卡，可以〔測距〕、〔啟航〕飛過去近看。</div>
+      <label>受測編號（VR 組 V01、電腦組 D01；不需要姓名）
+        <input id="pid" type="text" maxlength="4" placeholder="例如 D01" />
+      </label>
+      <div class="error" id="pid-error"></div>
+      <label><input id="comfort" type="checkbox" /> 舒適模式（啟航時用淡出淡入直接傳送，不飛行；容易暈的人建議開啟）</label>
+      <div class="row">
+        <button type="submit" class="primary" id="go">開始參觀（電腦）</button>
+      </div>
+      <div class="hint" id="vr-hint">VR 組：輸入編號後，按畫面下方的「ENTER VR」。</div>
+      <div class="hint">電腦操作：滑鼠轉視角、WASD 移動、點擊互動、Esc 回到這裡、<b>~</b> 效能面板、C 切換舒適模式。</div>
+      <div class="admin">
+        紀錄只存在這台電腦的瀏覽器裡，不會上傳。目前 <span id="log-count">0</span> 筆。
+        <div class="row">
+          <button type="button" id="export">匯出 CSV</button>
+          <button type="button" id="clear">清除紀錄</button>
+        </div>
+      </div>
+    </form>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

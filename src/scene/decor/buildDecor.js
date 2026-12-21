@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { makeStarMaterial, makeStarGeometry, starTint, mulberry32, makeGlowTexture } from './starPoints.js';
 import { makeLabelSprite } from '../../ui/canvasText.js';
+import { sunDistanceKm } from '../../data/bodyMath.js';
 import { formatKm, formatLength, formatDuration, formatRatio } from '../../ui/format.js';
 import { MATERIALS, makeBody, makeFramedSign, makeKiosk, makePedestal, makePlaque, makeCables, makeDecal, makeLightPool, faceRotation } from './fixtures.js';
 
@@ -313,9 +314,9 @@ export function buildDecor(layout, content, bodies, fit = {}) {
           : [
               { text: `${b.name}　${formatRatio(ratio)}`, size: 54, color: '#ffffff', weight: 700 },
               { text: `直徑 ${formatKm(b.diameterKm)} → 這裡 ${formatLength(radius * 2)}`, size: 40, color: '#cfe3ff' },
-              { text: `距太陽 ${formatKm(b.distanceFromSunMkm * 1e6)} → 這裡 ${formatLength(meters)}`, size: 40, color: '#cfe3ff' },
+              { text: `距太陽 ${formatKm(sunDistanceKm(b))} → 這裡 ${formatLength(meters)}`, size: 40, color: '#cfe3ff' },
               ...(place.id === 'earth'
-                ? [{ text: `太陽光走到地球要 ${formatDuration((b.distanceFromSunMkm * 1e6) / C.lightSpeedKmPerS)}`, size: 40, color: '#9fe3ff' }]
+                ? [{ text: `太陽光走到地球要 ${formatDuration((sunDistanceKm(b)) / C.lightSpeedKmPerS)}`, size: 40, color: '#9fe3ff' }]
                 : []),
             ];
       const plaque = makePlaque(lines, place.id === 'sun' ? 0.56 : 0.46);
@@ -326,7 +327,7 @@ export function buildDecor(layout, content, bodies, fit = {}) {
       if (place.id === 'earth') {
         const beyond = cfg.beyond.map((id) => {
           const o = body[id];
-          const km = o.distanceLy ? o.distanceLy * C.lightYearKm : o.distanceFromSunMkm * 1e6;
+          const km = o.distanceLy ? o.distanceLy * C.lightYearKm : sunDistanceKm(o);
           return { text: `${o.name}　${formatLength((km * 1000) / ratio)}`, size: 42, color: id === 'proxima' ? '#ffd28a' : '#e6eeff' };
         });
         const board = makeKiosk([{ text: cfg.beyondTitle, size: 52, color: '#ffffff', weight: 700 }, ...beyond], 0.42, { bottom: 0.9 });

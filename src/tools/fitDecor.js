@@ -227,7 +227,7 @@ function makeCandidates(spec) {
   if (spec.mode === 'line') {
     for (let t = 0.05; t <= 1.2; t += 0.05) for (const sgn of [1, -1]) out.push({ v: new THREE.Vector3(spec.axis[0] * t * sgn, 0, spec.axis[1] * t * sgn), s: 1 });
   } else if (spec.mode === 'floor') {
-    for (const [x, z] of rings(1.5, 0.1)) out.push({ v: new THREE.Vector3(x, 0, z), s: 1 });
+    for (const [x, z] of rings(spec.searchRadius ?? 1.5, 0.1)) out.push({ v: new THREE.Vector3(x, 0, z), s: 1 });
   } else {
     // ceiling / hang: combine lowering, sideways moves and (down to minScale) shrinking, cheapest first.
     const all = [];

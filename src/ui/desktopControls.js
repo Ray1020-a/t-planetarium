@@ -1,19 +1,17 @@
 import * as THREE from 'three';
 import { PointerLockControls } from 'three/examples/jsm/controls/PointerLockControls.js';
 
-// Desktop navigation: click to lock the pointer, mouse to look, WASD to walk.
-// Movement stays on free floor cells from the floor map (no walking through walls).
-export function createDesktopControls({ camera, rig, domElement, floorMap, speed, overlay }) {
+// Desktop navigation: mouse look (pointer lock) and WASD walking. Clicks are handled
+// by the interaction system (src/ui/interaction.js), which also decides when to lock.
+// `setWalkable(fn)` swaps the movement rule per mode (school floor map, explore
+// platform ring, or null = no walking, e.g. during a flight).
+export function createDesktopControls({ camera, rig, domElement, walkable, speed }) {
   const controls = new PointerLockControls(camera, domElement);
   const keys = new Set();
   const forward = new THREE.Vector3();
   const right = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0);
-
-  overlay?.addEventListener('click', () => controls.lock());
-  domElement.addEventListener('click', () => !controls.isLocked && controls.lock());
-  controls.addEventListener('lock', () => overlay && (overlay.style.display = 'none'));
-  controls.addEventListener('unlock', () => overlay && (overlay.style.display = ''));
+  let canWalk = walkable;
 
   const onKey = (down) => (e) => {
     const k = e.code;
@@ -23,11 +21,19 @@ export function createDesktopControls({ camera, rig, domElement, floorMap, speed
   };
   window.addEventListener('keydown', onKey(true));
   window.addEventListener('keyup', onKey(false));
+  controls.addEventListener('unlock', () => keys.clear());
 
   return {
     controls,
+    lock: () => controls.lock(),
+    get isLocked() {
+      return controls.isLocked;
+    },
+    setWalkable(fn) {
+      canWalk = fn;
+    },
     update(dt) {
-      if (!controls.isLocked) return;
+      if (!controls.isLocked || !canWalk) return;
       camera.getWorldDirection(forward);
       forward.y = 0;
       forward.normalize();
@@ -45,9 +51,9 @@ export function createDesktopControls({ camera, rig, domElement, floorMap, speed
       const dz = (forward.z * mz + right.z * mx) * step;
       // Try the full move, then slide along each axis, so walls don't stop you dead.
       const { x, z } = rig.position;
-      if (floorMap.isWalkable(x + dx, z + dz)) rig.position.set(x + dx, rig.position.y, z + dz);
-      else if (floorMap.isWalkable(x + dx, z)) rig.position.x = x + dx;
-      else if (floorMap.isWalkable(x, z + dz)) rig.position.z = z + dz;
+      if (canWalk(x + dx, z + dz)) rig.position.set(x + dx, rig.position.y, z + dz);
+      else if (canWalk(x + dx, z)) rig.position.x = x + dx;
+      else if (canWalk(x, z + dz)) rig.position.z = z + dz;
     },
   };
 }

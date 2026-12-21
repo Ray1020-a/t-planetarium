@@ -2,56 +2,89 @@ import * as THREE from 'three';
 import sceneConfig from './config/scene.json';
 import layout from './config/layout.json';
 import decorLayout from './config/decor-layout.json';
+import boothLayout from './config/booth-layout.json';
+import decorFit from './config/decor-fit.json';
 import decorContent from './data/decor.json';
 import bodies from './data/bodies.json';
-import decorFit from './config/decor-fit.json';
-import { loadFonts } from './ui/canvasText.js';
+import { loadFonts, makeLabelSprite } from './ui/canvasText.js';
 import { texturesReady } from './scene/textures.js';
 import { loadSchool } from './scene/loadSchool.js';
 import { applyHiddenNodes } from './scene/hiddenNodes.js';
 import { createFloorMap } from './scene/floorMap.js';
 import { applyPlanetariumLighting } from './scene/planetariumLighting.js';
+import { mergeStatic } from './scene/mergeStatic.js';
 import { buildDecor } from './scene/decor/buildDecor.js';
+import { buildBooths } from './booths/buildBooths.js';
+import { makeIntroCard } from './booths/introCard.js';
+import { createMeasureMode } from './modes/measure.js';
+import { createSpaceScene } from './modes/space.js';
+import { createVoyageMode } from './modes/voyage.js';
+import { createExploreMode } from './modes/explore.js';
+import { measureKm } from './data/bodyMath.js';
 import { createDesktopControls } from './ui/desktopControls.js';
+import { createInteraction } from './ui/interaction.js';
 import { createDebugPanel } from './ui/debugPanel.js';
+import { placeInFront } from './ui/panel3d.js';
 import { setupXR } from './xr/setupXR.js';
+import { createComfort, createSchoolFader } from './xr/comfort.js';
+import { createLogger, ID_PATTERN } from './logging/logger.js';
 
 const params = new URLSearchParams(location.search);
-const shotMode = params.has('shot') || params.has('fit'); // headless screenshots / fit pass: no overlays
 const fitMode = params.has('fit'); // offline: measure decor against the model (scripts/fit-decor.mjs)
-const loadingEl = document.getElementById('loading');
-const overlayEl = document.getElementById('start-overlay');
+const auditMode = params.has('audit');
+const testMode = params.has('test'); // automated flow test: manual time stepping (scripts/e2e.mjs)
+const xrEmu = params.has('xremu'); // WebXR emulation (IWER, Quest 3) for testing VR without a headset
+const shotMode = params.has('shot') || fitMode || testMode; // headless: no overlays
+const keepNodes = fitMode || auditMode || params.has('nomerge'); // tools need the original nodes
+const $ = (id) => document.getElementById(id);
 if (shotMode) document.body.classList.add('shot');
 
+// ---------- Renderer, scenes, player rig ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: shotMode });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-document.getElementById('app').appendChild(renderer.domElement);
+$('app').appendChild(renderer.domElement);
 
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 500);
+const school = new THREE.Scene();
+const space = createSpaceScene();
+let activeScene = school;
+const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 2000);
 const rig = new THREE.Group();
 rig.name = 'player-rig';
 rig.add(camera);
-scene.add(rig);
-
+school.add(rig);
 const floorMap = createFloorMap(layout);
-camera.position.set(0, sceneConfig.eyeHeight, 0);
-rig.position.set(decorLayout.spawn.x, floorMap.floorY, decorLayout.spawn.z);
-camera.lookAt(decorLayout.spawn.lookAt[0], floorMap.floorY + sceneConfig.eyeHeight, decorLayout.spawn.lookAt[1]);
+const floorY = floorMap.floorY;
+const eyeHeight = sceneConfig.eyeHeight;
+camera.position.set(0, eyeHeight, 0);
+rig.position.set(decorLayout.spawn.x, floorY, decorLayout.spawn.z);
+camera.lookAt(decorLayout.spawn.lookAt[0], floorY + eyeHeight, decorLayout.spawn.lookAt[1]);
 
-setupXR({ renderer, camera, eyeHeight: sceneConfig.eyeHeight });
-const debugPanel = createDebugPanel(renderer, scene);
-const desktop = createDesktopControls({
-  camera,
-  rig,
-  domElement: renderer.domElement,
-  floorMap,
-  speed: sceneConfig.walkSpeed,
-  overlay: overlayEl,
-});
+if (xrEmu) {
+  const { XRDevice, metaQuest3 } = await import('iwer');
+  const device = new XRDevice(metaQuest3);
+  device.installRuntime({ forceInstall: true });
+  device.stereoEnabled = true;
+  window.__xrDevice = device;
+}
+setupXR({ renderer, camera, eyeHeight });
+const debugPanel = createDebugPanel(renderer, () => activeScene);
+const schoolWalk = (x, z) => floorMap.isWalkable(x, z);
+const desktop = createDesktopControls({ camera, rig, domElement: renderer.domElement, walkable: schoolWalk, speed: sceneConfig.walkSpeed });
+const interaction = createInteraction({ renderer, camera, rig, desktop, getScene: () => activeScene, crosshair: $('crosshair') });
+const schoolTeleport = { floorY, test: (p) => floorMap.isWalkable(p.x, p.z) };
+interaction.setTeleport(schoolTeleport);
+const comfort = createComfort(camera);
+const logger = createLogger();
+let comfortMode = false;
+
+function switchScene(target) {
+  if (activeScene === target) return;
+  target.add(rig);
+  activeScene = target;
+}
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -59,64 +92,422 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-let decor = null;
+// Turn the visitor toward a world point. Desktop: aim the camera. VR: only when the
+// visitor is not moving (after a fade), by rotating the rig around the head.
+function faceTowards(point) {
+  if (renderer.xr.isPresenting) {
+    const head = camera.getWorldPosition(new THREE.Vector3());
+    const dir = camera.getWorldDirection(new THREE.Vector3());
+    rig.rotation.y += Math.atan2(point.x - head.x, point.z - head.z) - Math.atan2(dir.x, dir.z);
+    rig.updateMatrixWorld(true);
+    interaction.teleportTo(new THREE.Vector3(head.x, rig.position.y, head.z));
+  } else {
+    camera.lookAt(point);
+  }
+}
+
+// ---------- App state ----------
+let decor = null, booths = null, measure = null, voyage = null, explore = null, schoolFader = null;
+let card = null; // { id, panel }
+let busy = false; // during scripted transitions
+let nearBooth = null;
+let mode = 'school'; // school | measure | voyage | explore
+let voyageContent = null;
+const bodyName = (id) => bodies.bodies.find((b) => b.id === id)?.name || id;
+
+function toast(text) {
+  const el = $('toast');
+  el.textContent = text;
+  el.style.display = 'block';
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => (el.style.display = 'none'), 2500);
+}
+
+// Intro card, beside the booth and turned slightly toward the visitor. One at a time.
+function closeCard() {
+  if (!card) return;
+  interaction.remove(card.panel.group);
+  card.panel.group.parent?.remove(card.panel.group);
+  card.panel.group.userData.dispose?.();
+  logger.end('card');
+  card = null;
+}
+function openCard(id) {
+  if (busy || mode !== 'school') return;
+  closeCard();
+  const panel = makeIntroCard(bodies.bodies.find((x) => x.id === id), bodies);
+  // Left of the booth, or right where a column/wall is in the way (plan-booths: cardSide).
+  const booth = booths.booths.get(id);
+  const bg = booth.group;
+  const side = booth.place.cardSide ?? -1;
+  panel.group.position.set(0.7 * side, 1.45, 0.3);
+  panel.group.rotation.y = -0.45 * side;
+  bg.add(panel.group);
+  interaction.add(panel.buttons.measure, () => startMeasure(id));
+  interaction.add(panel.buttons.voyage, () => startVoyage(id));
+  interaction.add(panel.buttons.close, closeCard);
+  card = { id, panel };
+  logger.begin('card', bodyName(id), 'card');
+}
+
+function startMeasure(id) {
+  if (busy) return;
+  closeCard();
+  mode = 'measure';
+  logger.begin('measure', bodyName(id), 'measure');
+  measure.start(id);
+}
+
+// App time (seconds) drives every wait, so automated tests can step time by hand.
+let appTime = 0;
+const waiters = [];
+const wait = (sec) => new Promise((r) => waiters.push({ at: appTime + sec, r }));
+
+async function countdown() {
+  for (let n = sceneConfig.voyage.countdownSeconds; n >= 1; n--) {
+    const s = makeLabelSprite(`啟航倒數 ${n}`, 0.22, { glow: '#ff9a3d', color: '#ffe3a3', size: 96 });
+    placeInFront(s, camera, 1.6, 0.1);
+    activeScene.add(s);
+    await wait(1);
+    activeScene.remove(s);
+  }
+}
+
+async function startVoyage(id) {
+  if (busy) return;
+  busy = true;
+  closeCard();
+  const name = bodyName(id);
+  const fromMeasure = measure.active;
+  if (fromMeasure) logger.end('measure');
+  logger.begin('voyage', name, 'voyage');
+  mode = 'voyage';
+  interaction.setEnabled(false);
+  desktop.setWalkable(null);
+  // The destination is built before departure, at the end of the flight path, so it
+  // grows ahead during the flight.
+  const { Rp } = explore.dims(id);
+  const segs = voyage.planSegments(measureKm(bodies.bodies.find((b) => b.id === id), bodies.constants));
+  const endZ = comfortMode ? 0 : -segs.length * sceneConfig.voyage.segmentLength;
+  const center = new THREE.Vector3(0, sceneConfig.explore.eyeToCenter, endZ - Rp);
+
+  if (comfortMode) {
+    await comfort.fadeOut(0.5);
+    if (fromMeasure) await measure.end({ silent: true });
+    switchScene(space.scene);
+    const pose = explore.enter(id, center);
+    rig.rotation.y = 0;
+    rig.position.copy(pose.spawn);
+    if (!renderer.xr.isPresenting) camera.rotation.set(0, 0, 0);
+    await comfort.fadeIn(0.5);
+  } else {
+    if (!fromMeasure) schoolFader.to(sceneConfig.measure.wallOpacity, 1.5);
+    await countdown();
+    await comfort.fadeOut(0.3);
+    if (fromMeasure) await measure.end({ silent: true });
+    switchScene(space.scene);
+    if (!renderer.xr.isPresenting) camera.rotation.set(0, 0, 0);
+    const pose = explore.enter(id, center);
+    const flying = voyage.fly({ targetId: id });
+    await comfort.fadeIn(0.3);
+    const { content } = await flying;
+    voyageContent = content;
+    rig.position.copy(pose.spawn);
+  }
+  schoolFader.to(1, 0.01);
+  logger.end('voyage');
+  logger.begin('explore', name, 'explore');
+  mode = 'explore';
+  interaction.setEnabled(true);
+  busy = false;
+}
+
+async function returnHome(id) {
+  if (busy) return;
+  busy = true;
+  logger.end('explore');
+  interaction.setEnabled(false);
+  desktop.setWalkable(null);
+  mode = 'voyage';
+  explore.exit();
+  if (voyageContent) space.scene.remove(voyageContent), (voyageContent = null);
+  if (!comfortMode) {
+    await comfort.fadeOut(0.3);
+    if (!renderer.xr.isPresenting) camera.rotation.set(0, 0, 0);
+    const flying = voyage.fly({ targetId: id, reverse: true });
+    await comfort.fadeIn(0.3);
+    const { content } = await flying;
+    space.scene.remove(content);
+  }
+  await comfort.fadeOut(0.4);
+  // Back in front of the booth we left from.
+  switchScene(school);
+  rig.rotation.y = 0;
+  const vp = booths.viewpoint(id);
+  rig.position.set(vp.x, floorY, vp.z);
+  if (!renderer.xr.isPresenting) camera.rotation.set(0, 0, 0);
+  rig.updateMatrixWorld(true);
+  faceTowards(vp.look);
+  interaction.setTeleport(schoolTeleport);
+  desktop.setWalkable(schoolWalk);
+  await comfort.fadeIn(0.5);
+  mode = 'school';
+  interaction.setEnabled(true);
+  busy = false;
+}
+
+// ---------- Start screen: participant ID, comfort mode, CSV export ----------
+function refreshStart() {
+  $('log-count').textContent = logger.count();
+  const id = $('pid').value.trim();
+  const ok = ID_PATTERN.test(id);
+  document.body.classList.toggle('no-vr-yet', !ok);
+  $('go').disabled = !ok;
+  $('pid-error').textContent = id && !ok ? '格式：V 或 D 加兩位數字，例如 V01、D01' : '';
+}
+function beginVisit() {
+  const id = $('pid').value.trim().toUpperCase();
+  if (!ID_PATTERN.test(id)) return false;
+  if (logger.participant?.id !== id) {
+    logger.finish();
+    logger.start(id);
+  }
+  comfortMode = $('comfort').checked;
+  return true;
+}
+$('pid').addEventListener('input', refreshStart);
+$('start').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (!beginVisit()) return;
+  if (logger.participant.group === 'VR 組') toast('這是 VR 組編號：要用 VR 請按 ENTER VR');
+  desktop.lock();
+});
+$('export').addEventListener('click', () => logger.download());
+$('clear').addEventListener('click', () => {
+  if (confirm('確定要清除這台電腦上所有參觀紀錄嗎？（建議先匯出 CSV）')) logger.clear(), refreshStart();
+});
+desktop.controls.addEventListener('lock', () => {
+  $('start').style.display = 'none';
+  document.body.classList.add('locked');
+});
+desktop.controls.addEventListener('unlock', () => {
+  document.body.classList.remove('locked');
+  if (!renderer.xr.isPresenting && !shotMode) {
+    $('start').style.display = 'block';
+    refreshStart();
+  }
+});
+renderer.xr.addEventListener('sessionstart', () => {
+  beginVisit();
+  $('start').style.display = 'none';
+});
+renderer.xr.addEventListener('sessionend', () => {
+  logger.finish();
+  $('start').style.display = 'block';
+  refreshStart();
+});
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyC' && desktop.isLocked) {
+    comfortMode = !comfortMode;
+    $('comfort').checked = comfortMode;
+    toast(`舒適模式：${comfortMode ? '開（啟航改為淡出淡入直接傳送）' : '關'}`);
+  }
+});
+window.addEventListener('pagehide', () => logger.finish());
+
+// VR: the left grip toggles the performance panel on the left controller.
+for (const c of interaction.controllers) {
+  c.addEventListener('connected', (e) => e.data.handedness === 'left' && c.add(debugPanel.vrPanel));
+  c.userData.onSqueeze = (ctrl) => ctrl.userData.handedness === 'left' && debugPanel.toggleVR();
+}
+
+// ---------- Frame loop ----------
+const headPos = new THREE.Vector3();
+function tick(dt) {
+  appTime += dt;
+  for (let k = waiters.length - 1; k >= 0; k--) if (waiters[k].at <= appTime) waiters.splice(k, 1)[0].r();
+  const t = params.has('t') ? Number(params.get('t')) : appTime;
+  if (mode === 'school' || mode === 'explore') desktop.update(dt);
+  comfort.update(dt);
+  schoolFader?.update(dt);
+  decor?.update(t);
+  booths?.update(t);
+  measure?.update(t);
+  voyage?.update(dt, t);
+  explore?.update(t);
+  camera.getWorldPosition(headPos);
+  if (activeScene === space.scene) space.backdrop.update(t, headPos);
+  interaction.update();
+  trackBooth();
+}
+// Dwell time per booth: the visitor stands in the zone in front of it (0.2–1.4 m out,
+// within 0.9 m sideways). Behind a booth doesn't count (rows are only 1.45 m apart).
+function trackBooth() {
+  let best = null;
+  if (booths && mode === 'school') {
+    let bd = Infinity;
+    for (const [id, b] of booths.booths) {
+      const dx = headPos.x - b.group.position.x, dz = headPos.z - b.group.position.z;
+      const f = b.place.face;
+      const out = dx * Math.cos(f) + dz * Math.sin(f);
+      const side = Math.abs(-dx * Math.sin(f) + dz * Math.cos(f));
+      if (out > 0.2 && out < 1.4 && side < 0.9 && out + side < bd) (bd = out + side), (best = id);
+    }
+  }
+  if (best === nearBooth) return;
+  if (nearBooth) logger.end('booth');
+  nearBooth = best;
+  if (best) logger.begin('booth', bodyName(best), 'booth');
+}
+
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
-  const t = params.has('t') ? Number(params.get('t')) : clock.elapsedTime;
-  desktop.update(dt);
-  decor?.update(t);
-  renderer.render(scene, camera);
+  if (!testMode) tick(dt);
+  renderer.render(activeScene, camera);
   debugPanel.update();
 });
 
+// ---------- Load ----------
 try {
   const fontsReady = loadFonts();
-  const root = await loadSchool(sceneConfig.model, (f) => (loadingEl.textContent = `載入校園模型中… ${Math.round(f * 100)}%`));
-  scene.add(root);
+  const root = await loadSchool(sceneConfig.model, (f) => ($('loading').textContent = `載入校園模型中… ${Math.round(f * 100)}%`));
+  school.add(root);
   const hidden = applyHiddenNodes(root, sceneConfig.hiddenNodes);
-  const lit = applyPlanetariumLighting({
-    root,
-    scene,
-    renderer,
-    floorMap,
-    venueRoom: sceneConfig.venueRoom,
-    cfg: { ...sceneConfig.lighting, gridAngle: layout.gridAngle },
-  });
+  const lit = applyPlanetariumLighting({ root, scene: school, renderer, floorMap, venueRoom: sceneConfig.venueRoom, cfg: { ...sceneConfig.lighting, gridAngle: layout.gridAngle } });
   await fontsReady;
-  decor = buildDecor(decorLayout, decorContent, bodies, fitMode ? {} : decorFit);
-  scene.add(decor.group);
-  if (fitMode) {
-    const { fitDecor } = await import('./tools/fitDecor.js');
-    window.__fit = fitDecor({ root, decor, decorLayout });
+  const fit = fitMode ? {} : decorFit;
+  decor = buildDecor(decorLayout, decorContent, bodies, fit);
+  school.add(decor.group);
+  booths = buildBooths({
+    boothLayout,
+    bodies,
+    cfg: sceneConfig.booths,
+    interaction,
+    fit,
+    onOpen: openCard,
+    onCompare: (id, on) => on && logger.event('compare', bodyName(id)),
+  });
+  school.add(booths.group);
+
+  if (fitMode || auditMode) {
+    const { fitDecor, auditDecor } = await import('./tools/fitDecor.js');
+    const all = { fitItems: [...decor.fitItems, ...booths.fitItems] };
+    if (fitMode) window.__fit = fitDecor({ root, decor: all, decorLayout });
+    if (auditMode) window.__audit = auditDecor({ root, decor: all, decorLayout });
   }
-  if (params.has('audit')) {
-    const { auditDecor } = await import('./tools/fitDecor.js');
-    window.__audit = auditDecor({ root, decor, decorLayout });
-  }
-  loadingEl.textContent = '載入天體貼圖中…';
+  const merged = keepNodes ? null : mergeStatic(root);
+  schoolFader = createSchoolFader(root);
+  measure = createMeasureMode({
+    scene: school,
+    camera,
+    boothLayout,
+    bodies,
+    cfg: sceneConfig.measure,
+    interaction,
+    schoolFader,
+    onVoyage: startVoyage,
+    onEnd: () => {
+      logger.end('measure');
+      mode = 'school';
+    },
+  });
+  voyage = createVoyageMode({ space, camera, rig, bodies, cfg: sceneConfig.voyage, comfort });
+  explore = createExploreMode({
+    space,
+    camera,
+    rig,
+    bodies,
+    cfg: sceneConfig.explore,
+    interaction,
+    desktop,
+    onReturn: returnHome,
+    onHotspot: (id, title) => logger.event('hotspot', `${bodyName(id)}／${title}`),
+  });
+
+  $('loading').textContent = '載入天體貼圖中…';
   await texturesReady();
-  console.info(`隱藏 ${hidden.hidden} 個節點；移除 ${lit.removed} 盞內建燈、保留協作坊內 ${lit.kept} 盞`);
-  loadingEl.style.display = 'none';
+  console.info(
+    `隱藏 ${hidden.hidden} 個節點；移除 ${lit.removed} 盞內建燈、保留協作坊內 ${lit.kept} 盞；` +
+      (merged ? `靜態合併 ${merged.before} → ${merged.after} 個 mesh` : '保留原始節點（工具模式）')
+  );
+  $('loading').style.display = 'none';
+  if (!shotMode) {
+    $('start').style.display = 'block';
+    refreshStart();
+  }
 
   // Screenshot hook: &cam=x,y,z&look=x,y,z places the camera in world coordinates.
   if (params.get('cam') && params.get('look')) {
     const [cx, cy, cz] = params.get('cam').split(',').map(Number);
     const [lx, ly, lz] = params.get('look').split(',').map(Number);
-    rig.position.set(cx, cy - sceneConfig.eyeHeight, cz);
+    rig.position.set(cx, cy - eyeHeight, cz);
     camera.lookAt(lx, ly, lz);
   }
-  if (shotMode) window.__app = { THREE, scene, camera, root };
+  if (shotMode) {
+    window.__app = {
+      THREE,
+      scene: school,
+      camera,
+      root,
+      rig,
+      logger,
+      boothLayout,
+      get mode() {
+        return mode;
+      },
+      get busy() {
+        return busy;
+      },
+      get xrPresenting() {
+        return renderer.xr.isPresenting;
+      },
+      click: (buttonId) => interaction.clickWhere((o) => o.userData.buttonId === buttonId),
+      clickObject: (name) => interaction.clickWhere((o) => o.name === name),
+      // Click a button inside one booth (its card or its compare button).
+      clickIn(boothId, buttonId) {
+        const g = booths.booths.get(boothId).group;
+        const inside = (o) => {
+          for (let p = o; p; p = p.parent) if (p === g) return true;
+          return false;
+        };
+        return interaction.clickWhere((o) => o.userData.buttonId === buttonId && inside(o));
+      },
+      viewBooth(id, dist = 1.6, side = 0) {
+        const vp = booths.viewpoint(id, dist);
+        const b = booths.booths.get(id).group.position;
+        const f = booths.booths.get(id).place.face + side;
+        rig.position.set(b.x + Math.cos(f) * dist, floorY, b.z + Math.sin(f) * dist);
+        camera.lookAt(vp.look);
+      },
+      setComfort: (v) => (comfortMode = v),
+      faceTowards: (x, y, z) => faceTowards(new THREE.Vector3(x, y, z)),
+      boothLook: (id) => booths.viewpoint(id).look.toArray(),
+      startLog: (id) => logger.start(id),
+      // Test mode: advance app time deterministically, then draw one frame.
+      async advance(sec, step = 1 / 30) {
+        for (let s = 0; s < sec - 1e-9; s += step) {
+          tick(step);
+          await new Promise((r) => setTimeout(r, 0)); // let awaited steps (countdown, fades) continue
+        }
+        renderer.render(activeScene, camera);
+      },
+    };
+  }
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
-      // Screenshots: freeze after the frame is drawn so the capture doesn't wait on a
-      // busy render loop (headless Chromium renders WebGL in software, ~1 s per frame).
-      if (shotMode) renderer.setAnimationLoop(null);
+      // Headless: stop the loop after the first frame so captures don't wait on it
+      // (Chromium renders WebGL in software there, ~1 s per frame).
+      if (shotMode && !xrEmu) {
+        renderer.setAnimationLoop(null);
+        if (testMode) tick(0), renderer.render(activeScene, camera);
+      }
       window.__ready = true;
     })
   );
 } catch (err) {
-  loadingEl.textContent = `模型載入失敗：${err.message}（請確認 ${sceneConfig.model} 存在，見 README）`;
+  $('loading').textContent = `載入失敗：${err.message}（請確認 ${sceneConfig.model} 存在，見 README）`;
+  console.error(err);
   window.__error = String(err.message || err);
   window.__ready = true;
 }
