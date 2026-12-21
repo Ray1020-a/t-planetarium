@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import sceneConfig from './config/scene.json';
+import { applyHiddenNodes } from './scene/hiddenNodes.js';
 
 const hud = document.getElementById('hud');
 const app = document.getElementById('app');
@@ -70,6 +72,29 @@ loader.load(
   (gltf) => {
     const root = gltf.scene;
     scene.add(root);
+
+    // Optional stage-1 aid: tint nodes whose name starts with any of the given
+    // comma-separated prefixes bright red, to show removal candidates in a screenshot.
+    // Each entry is "prefix" (red) or "prefix:rrggbb".
+    const highlights = (params.get('highlight') || '')
+      .split(',')
+      .filter(Boolean)
+      .map((entry) => {
+        const [prefix, hex] = entry.split(':');
+        return { prefix, mat: new THREE.MeshBasicMaterial({ color: parseInt(hex || 'ff1a1a', 16) }) };
+      });
+    if (highlights.length) {
+      root.traverse((obj) => {
+        if (!obj.isMesh) return;
+        const h = highlights.find((x) => obj.name.startsWith(x.prefix));
+        if (h) obj.material = h.mat;
+      });
+    }
+
+    // Optional: apply src/config/scene.json hidden-node list (&config=1).
+    if (params.get('config') === '1') {
+      applyHiddenNodes(root, sceneConfig.hiddenNodes);
+    }
 
     // GLTFLoader strips "/" from node names (PropertyBinding.sanitizeNodeName,
     // reserved for animation track paths), so "小舞台/floor" arrives as
@@ -183,6 +208,13 @@ loader.load(
         camera.lookAt(c.x + s.x * 0.3, floorY + 1.3, c.z + s.z * 0.3);
       }
 
+      // Optional explicit camera override: &cam=x,y,z&look=x,y,z
+      if (params.get('cam') && params.get('look')) {
+        const [cx, cy, cz] = params.get('cam').split(',').map(Number);
+        const [lx, ly, lz] = params.get('look').split(',').map(Number);
+        camera.position.set(cx, cy, cz);
+        camera.lookAt(lx, ly, lz);
+      }
       camera.updateProjectionMatrix();
       renderer.render(scene, camera);
       log(

@@ -28,7 +28,7 @@ async function main() {
   const browser = await chromium.launch();
 
   console.log('拍攝整層俯視圖...');
-  const roomReport = await shoot(browser, `${BASE}/?view=top`, path.join(OUT_DIR, 'top-view.png'));
+  const roomReport = await shoot(browser, `${BASE}/stage0.html?view=top`, path.join(OUT_DIR, 'top-view.png'));
 
   if (!roomReport) {
     console.error('未取得房間清單，請檢查模型載入是否成功。');
@@ -47,7 +47,7 @@ async function main() {
     console.log(`拍攝近景：${r.letter} ${r.name}...`);
     await shoot(
       browser,
-      `${BASE}/?view=room&room=${encodeURIComponent(r.name)}`,
+      `${BASE}/stage0.html?view=room&room=${encodeURIComponent(r.name)}`,
       path.join(OUT_DIR, `room-${r.letter}-${r.name}.png`)
     );
   }
