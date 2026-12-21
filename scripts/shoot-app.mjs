@@ -47,6 +47,12 @@ for (const w of layout.scaleWalk) {
   const go = fit.items?.galaxy?.offset || [0, 0, 0];
   VIEWS['galaxy'] = [`${(g.x + go[0] + 0.3).toFixed(2)},${eye.toFixed(2)},${(g.z + go[2] + 1.3).toFixed(2)}`, `${(g.x + go[0]).toFixed(2)},${(g.y + go[1]).toFixed(2)},${(g.z + go[2]).toFixed(2)}`];
 }
+for (const c of layout.constellations) {
+  // Lying under each constellation, looking almost straight up: must match a real star chart.
+  const o = fit.items?.[`constellation-${c.id}`]?.offset || [0, 0, 0];
+  const [x, y, z] = [c.x + o[0], c.y + o[1], c.z + o[2]];
+  VIEWS[`sky-${c.id}`] = [`${x.toFixed(2)},${(layout.floorY + 0.7).toFixed(2)},${(z + 0.02).toFixed(2)}`, `${x.toFixed(2)},${y.toFixed(2)},${z.toFixed(2)}`];
+}
 const names = only ? only.split(',') : Object.keys(VIEWS);
 
 const browser = await chromium.launch();

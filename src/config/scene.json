@@ -136,6 +136,12 @@
         "b": 24,
         "r": 1.6,
         "note": "大小比例展示桌（decor.json sizeLineup.place）與它前面的觀看空間"
+      },
+      {
+        "a": 0.5,
+        "b": 21.9,
+        "r": 0.4,
+        "note": "協作坊入口打開的門片；介紹卡避開它"
       }
     ],
     "collisionRadius": 0.42,

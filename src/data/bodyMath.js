@@ -23,6 +23,20 @@ export function measureKm(b, C) {
   return cardDistanceKm(b, C);
 }
 
+// What a straight trip from Earth to `target` meets at body b's distance:
+//   'pass' – b can lie on the way (the planets are assumed to be lined up toward the target)
+//   'mark' – b is in another direction of the sky: only its distance is marked
+//   null   – not on the way at all (e.g. the Sun, when flying outward)
+export function onRoute(b, target, C) {
+  if (b.id === target.id || measureKm(b, C) >= measureKm(target, C)) return null;
+  const bs = sunDistanceKm(b), ts = sunDistanceKm(target);
+  const inward = ts != null && ts < C.auKm;
+  if (b.id === 'moon') return 'pass';
+  if (inward) return bs != null && bs < C.auKm && bs > ts ? 'pass' : null;
+  if (bs != null && bs < C.auKm) return null;
+  return b.ownDirection ? 'mark' : 'pass';
+}
+
 export const lightSeconds = (km, C) => km / C.lightSpeedKmPerS;
 export const basketballMeters = (km, C) => (km * 1000) / C.basketballScale.ratio;
 

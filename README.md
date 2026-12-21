@@ -1,6 +1,6 @@
-# VR 校園天文館
+# VR數實天文館
 
-地球科學專題「走進 VR 校園天文館：用沉浸式體驗宇宙的奧妙」。用學校五樓室內模型做網頁天文館，支援電腦與 Meta Quest（WebXR）。
+地球科學專題「走進 VR數實天文館：用沉浸式體驗宇宙的奧妙」。用學校五樓室內模型做網頁天文館，支援電腦與 Meta Quest（WebXR）。
 
 ## 安裝
 
@@ -69,6 +69,8 @@ npm run dev            # 另開終端機
 npm run e2e            # 桌機完整流程（攤位→介紹卡→比大小→測距→啟航→近看→返航→CSV），截圖到 screenshots/flow/
 npm run shoot-vr       # 模擬 Quest 3 的 VR 截圖到 screenshots/vr/
 npm run shoot-explore  # 22 個天體的近看畫面逐一截圖到 screenshots/explore/，並檢查抵達與返航
+npm run shoot-cards    # 22 張介紹卡逐一截圖到 screenshots/cards/，檢查有沒有卡進牆或柱子
+npm run verify-data    # 不需開伺服器：核對距離換算、攤位順序、比例步道實際距離、星座方向
 ```
 
 ## 分析工具（Stage 0）

@@ -37,7 +37,9 @@ rows.forEach((row, k) => {
     // of the row ahead, not inside one.
     const gapOk = prev.every((p) => Math.abs(p - b) >= cfg.stagger);
     const awayFrom = (cfg.obstacles || []).every((o) => Math.hypot(o.a - a, o.b - b) >= o.r + 0.2);
-    if (gapOk && awayFrom && clear(a, b, cfg.standClearance) && clear(a - cfg.visitorOffset, b, cfg.visitorClearance)) valid.push(+b.toFixed(2));
+    // The spot where the visitor stands to look (viewDistance in front) must be clear of columns too.
+    const standFree = (cfg.obstacles || []).every((o) => Math.hypot(o.a - (a - cfg.viewDistance), o.b - b) >= Math.min(o.r, 0.6) + 0.3);
+    if (gapOk && awayFrom && standFree && clear(a, b, cfg.standClearance) && clear(a - cfg.visitorOffset, b, cfg.visitorClearance)) valid.push(+b.toFixed(2));
   }
   const n = row.ids.length;
   // Largest spacing that still fits n booths on valid spots (greedy), then centre the set.
@@ -58,15 +60,22 @@ rows.forEach((row, k) => {
     }
   }
   if (!best) throw new Error(`第 ${row.row} 排放不下 ${n} 個攤位（可用位置 ${valid.length}）`);
-  // Visitors read left→right from the lectern side: order booths by -b (their left is +b? see face).
-  const order = [...best.picks].sort((x, y) => y - x);
+  // Visitors face the back of the room (+A), so +B is on their right: ascending b reads left → right.
+  const order = [...best.picks].sort((x, y) => x - y);
   prev = order;
   row.ids.forEach((id, i) => {
     const { x, z } = toXZ(a, order[i]);
     // Intro card side: the card opens 0.7 m to the booth's left (−B) and 0.3 m forward,
     // unless a column/wall is there; then to the right (+B). Booth local +x = +B.
+    // No column between the visitor's eyes and the far edge of the card.
+    const inSight = (s) =>
+      [0.2, 0.4, 0.6, 0.8, 1].every((t) => {
+        const sa = a - cfg.viewDistance * (1 - t), sb = order[i] + s * 1.3 * t;
+        return (cfg.obstacles || []).every((o) => Math.hypot(o.a - sa, o.b - sb) >= Math.min(o.r, 0.6) + 0.1);
+      });
     const cardFree = (s) =>
-      [0.4, 0.7, 1.05].every((d) => {
+      inSight(s) &&
+      [0.4, 0.7, 1.05, 1.35].every((d) => {
         const ca = a - 0.3, cb = order[i] + s * d;
         return clear(ca, cb, 0.3) && (cfg.obstacles || []).every((o) => Math.hypot(o.a - ca, o.b - cb) >= o.r + 0.25);
       });

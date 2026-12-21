@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { projectConstellation } from '../src/data/constellations.js';
 
 // Turns the floor/ceiling sample map (src/config/layout.json) into concrete
 // decor placements (src/config/decor-layout.json). Pure data, no browser.
@@ -145,7 +146,7 @@ for (const [room, list] of Object.entries(byRoom)) {
     const cz = part.reduce((s, p) => s + p.z, 0) / part.length;
     const anchor = nearest({ x: cx, z: cz }, part);
     const along = Math.max(...part.map(proj)) - Math.min(...part.map(proj));
-    const xs = c.stars.map((s) => s[0]);
+    const xs = projectConstellation(c).map((s) => s[0]);
     const span = Math.max(...xs) - Math.min(...xs) || 1;
     const scale = Math.min(1.8, Math.max(1.0, along * 0.6)) / span;
     const y = ceilAt(anchor.x, anchor.z, 1.2) - 0.08;

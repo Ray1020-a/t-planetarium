@@ -113,6 +113,8 @@ async function farFlow() {
   check(await run(page, () => window.__app.click('voyage')), '從測距直接〔啟航〕');
   await run(page, () => window.__app.advance(3.6 + 2.6 * 2 + 1.1 * 2 + 0.3));
   await shot(page, '12-voyage-segment-banner');
+  await run(page, () => window.__app.advance(0.9));
+  await shot(page, '12b-voyage-distance-mark');
   check(await until(page, () => window.__app.mode === 'explore', 30), '分段跳躍抵達仙女座');
   await run(page, () => window.__app.advance(0.1));
   await shot(page, '13-explore-andromeda');

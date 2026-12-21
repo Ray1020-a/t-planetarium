@@ -1,5 +1,5 @@
 {
-  "note": "天體資料唯一來源，程式不寫死數字。數字依使用者規格表；標 sizeNote「待確認」者為規格未提供、由 AI 依常見公開數據補上，請使用者核對。",
+  "note": "天體資料唯一來源，程式不寫死數字。2026-12-22 逐筆對照來源複查；sizeNote 說明不在 NASA 行星表內的大小從哪裡來。",
   "constants": {
     "lightSpeedKmPerS": 299792.458,
     "auKm": 149600000,
@@ -16,7 +16,7 @@
         "km": 4500000000
       },
       {
-        "name": "歐特雲",
+        "name": "歐特雲外緣",
         "km": 15000000000000
       },
       {
@@ -49,7 +49,17 @@
     "betelgeuse": "https://stardate.org/?p=47998",
     "galaxy": "https://chandra.harvard.edu/build/our_galaxy.html",
     "lmc": "https://apod.nasa.gov/apod/ap190905.html",
-    "myths": "https://physics.aps.org/articles/v11/93"
+    "myths": "https://physics.aps.org/articles/v11/93",
+    "saturnFacts": "https://science.nasa.gov/saturn/facts/",
+    "redSpot": "https://news.agu.org/press-release/jupiters-great-red-spot-reborn-1800s/",
+    "oortFacts": "https://science.nasa.gov/solar-system/oort-cloud/facts/",
+    "proxima": "https://science.nasa.gov/asset/hubble/hubble-image-of-proxima-centauri/",
+    "siriusEsa": "https://www.esa.int/Science_Exploration/Space_Science/Weighing_the_Dog_Star_s_companion",
+    "polarisSize": "https://arxiv.org/abs/2407.09641",
+    "polarisDistance": "https://cfa.harvard.edu/news/polaris-north-star",
+    "betelgeuseSize": "https://arxiv.org/abs/2006.09837",
+    "andromedaStars": "https://science.nasa.gov/missions/hubble/nasas-hubble-traces-hidden-history-of-andromeda-galaxy/",
+    "andromedaFuture": "https://www.esa.int/Science_Exploration/Space_Science/Hubble_and_Gaia_revisit_fate_of_our_galaxy"
   },
   "rows": [
     {
@@ -142,7 +152,7 @@
       "analogy": "如果太陽是一顆籃球，地球只是 26 公尺外的一顆芝麻。",
       "myth": {
         "wrong": "行星比恆星大？",
-        "right": "研究中近半的國中生以為行星比較大。其實太陽直徑是地球的 109 倍，一百多萬個地球才填得滿。",
+        "right": "挪威一項研究中，近半的國中生以為行星比較大。其實太陽直徑是地球的 109 倍，一百多萬個地球才填得滿。",
         "source": "myths"
       },
       "hotspots": [
@@ -189,12 +199,12 @@
       "hotspots": [
         {
           "title": "卡洛里盆地",
-          "text": "直徑約 1,500 公里的巨大撞擊盆地，撞擊的震波甚至傳到星球另一面。",
+          "text": "直徑約 1,550 公里的巨大撞擊盆地，撞擊的震波甚至傳到星球另一面。",
           "lat": 30,
-          "lon": 170
+          "lon": 162
         },
         {
-          "title": "溫差最大的行星之一",
+          "title": "溫差最大的行星",
           "text": "沒有大氣保溫，日夜溫差超過 600 °C。",
           "lat": -20,
           "lon": 40
@@ -253,7 +263,7 @@
       "measureKm": 78400000,
       "measureApprox": true,
       "intro": "火星因為表面的氧化鐵（鐵鏽）而呈紅色。它的直徑約是地球的一半，有季節變化和兩極冰冠。",
-      "analogy": "如果地球是一顆籃球，火星大約是一顆壘球。",
+      "analogy": "如果地球是一顆籃球，火星大約是一顆葡萄柚（直徑 13 公分）。",
       "hotspots": [
         {
           "title": "奧林帕斯山",
@@ -290,11 +300,11 @@
         "km": 413000000,
         "from": "太陽"
       },
-      "measureKm": 269000000,
+      "measureKm": 263400000,
       "measureApprox": true,
       "lightFromSun": "約 22 分鐘",
       "intro": "穀神星是小行星帶裡最大的天體，也被歸類為矮行星。小行星帶位在火星和木星之間，距太陽約 2.2–3.2 AU。",
-      "analogy": "小行星帶裡的天體平均相距約 100 萬公里，像在整個台灣只放幾顆彈珠。",
+      "analogy": "如果把 1 公里大的小行星縮成 1 公分的彈珠，下一顆平均在 10 公里外。",
       "myth": {
         "wrong": "小行星帶擠滿石頭，太空船很難穿過？",
         "right": "天體之間平均相距約 100 萬公里，探測器穿越時幾乎不可能撞到東西。電影裡的畫面是誇張的。",
@@ -342,7 +352,7 @@
       "hotspots": [
         {
           "title": "大紅斑",
-          "text": "一個比地球還大的巨型風暴，已經被觀測了三百多年。",
+          "text": "一個比地球還大的巨型風暴，至少已經持續了約 190 年。（1665 年卡西尼看到的，可能是另一個斑）",
           "lat": -20,
           "lon": -48
         },
@@ -360,7 +370,8 @@
         }
       ],
       "sources": [
-        "nssdc"
+        "nssdc",
+        "redSpot"
       ]
     },
     {
@@ -383,12 +394,12 @@
         "texture": "2k_saturn_ring_alpha.png",
         "source": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/satringfact.html"
       },
-      "intro": "土星以美麗的環聞名。環主要由冰塊和岩石碎片組成，非常寬但只有幾十公尺到一公里厚。",
+      "intro": "土星以美麗的環聞名。環主要由冰塊和岩石碎片組成，非常寬，主環的厚度通常卻只有 10 公尺左右。",
       "analogy": "土星的平均密度比水還小，如果有夠大的浴缸，它會浮起來。",
       "hotspots": [
         {
           "title": "土星環",
-          "text": "環寬約 28 萬公里，但厚度大多只有幾十公尺，像一張超大的薄唱片。",
+          "text": "主環外緣的直徑約 27 萬公里，厚度通常只有 10 公尺左右，比例上比紙還薄得多。",
           "pos": [
             1.9,
             0,
@@ -403,7 +414,8 @@
         }
       ],
       "sources": [
-        "nssdc"
+        "nssdc",
+        "saturnFacts"
       ]
     },
     {
@@ -466,7 +478,7 @@
         },
         {
           "title": "大暗斑",
-          "text": "航海家 2 號在 1989 年拍到的巨型風暴，後來消失了。",
+          "text": "航海家 2 號在 1989 年拍到、大到能裝進地球的風暴，後來消失了，所以現在的海王星上看不到它。",
           "lat": -22,
           "lon": -60
         }
@@ -490,7 +502,7 @@
       "measureKm": 5756800000,
       "measureApprox": true,
       "intro": "冥王星在 2006 年被重新分類為矮行星。它位於古柏帶，比月球還小。",
-      "analogy": "冥王星的直徑還不到台灣到日本東京的距離。",
+      "analogy": "冥王星的直徑約 2,376 公里，大約是台灣南北長度的 6 倍。",
       "hotspots": [
         {
           "title": "愛心",
@@ -556,7 +568,8 @@
       "sources": [
         "halley",
         "halleyEsa"
-      ]
+      ],
+      "ownDirection": true
     },
     {
       "id": "kuiper",
@@ -565,8 +578,8 @@
       "type": "小天體區域",
       "form": "ring",
       "color": "#a9c4ff",
-      "sizeText": "寬約 25 AU（距太陽 30–55 AU）",
-      "widthKm": 3740000000,
+      "sizeText": "外緣直徑約 110 AU（環寬約 25 AU）",
+      "widthKm": 16456000000,
       "distance": {
         "km": 4488000000,
         "from": "太陽",
@@ -631,19 +644,20 @@
         },
         {
           "title": "高增益天線",
-          "text": "直徑 3.7 公尺的碟形天線始終對準地球，用約 20 瓦的功率傳回資料。",
+          "text": "直徑 3.7 公尺的碟形天線對準地球，用約 20 瓦的功率發送訊號。2026 年 11 月 14 日起只收得到載波訊號、收不到科學資料，NASA 正在查原因（11 月 19 日公布）。",
           "anchor": "anchor-dish"
         },
         {
           "title": "人類最遠的足跡",
-          "text": "比任何人造物都遠，但光只要一天就能走到這裡。",
+          "text": "它是離地球最遠的人造物，但光只要一天就能走到這裡。",
           "anchor": "anchor-boom"
         }
       ],
       "sources": [
         "voyager",
         "myths"
-      ]
+      ],
+      "ownDirection": true
     },
     {
       "id": "oort",
@@ -653,7 +667,7 @@
       "form": "shell",
       "color": "#9fb6ff",
       "sizeText": "內緣約 2,000–5,000 AU，外緣約 100,000 AU",
-      "widthKm": 14960000000000,
+      "widthKm": 29920000000000,
       "distance": {
         "km": 299200000000,
         "from": "太陽",
@@ -662,8 +676,8 @@
       "measureKm": 299200000000,
       "measureApprox": true,
       "inferred": true,
-      "intro": "歐特雲被認為是包住整個太陽系的球殼，由數以兆計的冰質天體組成，是長週期彗星的故鄉。",
-      "analogy": "它的外緣可能延伸到快 2 光年，幾乎到下一顆恆星的半路。",
+      "intro": "歐特雲被認為是包住整個太陽系的球殼，可能有數千億到數兆個冰質天體，是長週期彗星的故鄉。",
+      "analogy": "它的外緣可能延伸到約 1.6 光年，超過到比鄰星路程的三分之一。",
       "note": "尚未直接觀測到，是根據長週期彗星軌道推論出來的。",
       "hotspots": [
         {
@@ -686,7 +700,8 @@
         }
       ],
       "sources": [
-        "oort"
+        "oort",
+        "oortFacts"
       ]
     },
     {
@@ -696,24 +711,24 @@
       "type": "恆星",
       "form": "star",
       "color": "#ff7a4d",
-      "diameterKm": 214000,
-      "sizeNote": "待確認：約 0.15 倍太陽半徑（常見公開數據）",
-      "distanceLy": 4.3,
+      "diameterKm": 215000,
+      "sizeNote": "約 0.154 倍太陽半徑（干涉儀量測，各研究 0.14–0.154）",
+      "distanceLy": 4.24,
       "distance": {
-        "ly": 4.3,
+        "ly": 4.24,
         "from": "地球"
       },
       "intro": "比鄰星是離太陽最近的恆星，是一顆又小又暗的紅矮星，肉眼看不到。它至少有一顆行星。",
-      "analogy": "如果太陽是一顆籃球，比鄰星在約 7,000 公里外，大概是台北到美國西岸的距離。",
+      "analogy": "如果太陽是一顆籃球，比鄰星在約 6,900 公里外，和台北到澳洲雪梨的距離差不多。",
       "myth": {
         "wrong": "光年是時間？",
-        "right": "4.3 光年是距離：光要走 4.3 年才到。你現在看到的比鄰星，是 4.3 年前的樣子。",
+        "right": "4.2 光年是距離：光要走 4.2 年才到。你現在看到的比鄰星，是 4.2 年前的樣子。",
         "source": "myths"
       },
       "hotspots": [
         {
           "title": "紅矮星",
-          "text": "表面溫度約 3,000 °C，比太陽暗很多，但壽命可以長達數兆年。",
+          "text": "表面溫度約 2,700 °C，比太陽暗很多，但壽命可以長達數兆年。",
           "lat": 10,
           "lon": 0
         },
@@ -728,9 +743,10 @@
         }
       ],
       "sources": [
-        "lightYear",
+        "proxima",
         "myths"
-      ]
+      ],
+      "ownDirection": true
     },
     {
       "id": "sirius",
@@ -740,7 +756,7 @@
       "form": "star",
       "color": "#cfe0ff",
       "diameterKm": 2380000,
-      "sizeNote": "待確認：天狼星 A 約 1.7 倍太陽半徑（常見公開數據）",
+      "sizeNote": "天狼星 A 約 1.71 倍太陽半徑；ESA 公布直徑 240 萬 km",
       "distanceLy": 8.6,
       "distance": {
         "ly": 8.6,
@@ -772,8 +788,10 @@
       ],
       "sources": [
         "sirius",
-        "myths"
-      ]
+        "myths",
+        "siriusEsa"
+      ],
+      "ownDirection": true
     },
     {
       "id": "polaris",
@@ -782,38 +800,40 @@
       "type": "恆星",
       "form": "star",
       "color": "#fff1c4",
-      "diameterKm": 52000000,
-      "sizeNote": "待確認：約 37 倍太陽半徑（常見公開數據）",
-      "distanceLy": 320,
+      "diameterKm": 64000000,
+      "sizeNote": "約 46 倍太陽直徑（CHARA 陣列 2024）",
+      "distanceLy": 447,
       "distance": {
-        "ly": 320,
+        "ly": 447,
         "from": "地球"
       },
       "intro": "北極星幾乎正對地球自轉軸的北方，整晚看起來不動，自古用來辨認方向。它是一顆黃色超巨星。",
       "analogy": "北極星不是最亮的星，但它是「不會動」的星，就像夜空的指南針。",
       "myth": {
         "wrong": "北極星在太陽系裡？",
-        "right": "研究中約 6 成國中生答錯。北極星是遙遠的恆星，距離約 320 光年，遠在太陽系之外。",
+        "right": "挪威一項研究中，約 6 成國中生以為它在太陽系裡。北極星其實是遙遠的恆星，距離約 447 光年。",
         "source": "myths"
       },
       "hotspots": [
         {
           "title": "指向北方",
-          "text": "從台灣看，北極星的仰角大約等於當地緯度（約 23–25°）。",
+          "text": "從台灣看，北極星的仰角大約等於當地緯度（約 22–25°）。",
           "lat": 70,
           "lon": 0
         },
         {
           "title": "黃超巨星",
-          "text": "直徑約太陽的 37 倍，會規律地脈動、變亮變暗。",
+          "text": "直徑約太陽的 46 倍，會規律地脈動、變亮變暗。",
           "lat": -20,
           "lon": 90
         }
       ],
       "sources": [
-        "lightYear",
+        "polarisSize",
+        "polarisDistance",
         "myths"
-      ]
+      ],
+      "ownDirection": true
     },
     {
       "id": "betelgeuse",
@@ -823,18 +843,18 @@
       "form": "star",
       "color": "#ff6b3d",
       "diameterKm": 1060000000,
-      "sizeNote": "待確認：約 760 倍太陽半徑，估計值差異很大",
+      "sizeNote": "約 764 倍太陽半徑（+116／−62，Joyce 等 2020）",
       "distanceLy": 550,
       "distance": {
         "ly": 550,
         "from": "地球",
-        "text": "約 550 光年（誤差可達 ±50～100）"
+        "text": "約 550 光年（可能再遠 100 或近 50）"
       },
-      "intro": "參宿四是獵戶座左肩的紅超巨星，已經接近生命末期，未來可能發生超新星爆炸。",
-      "analogy": "如果把參宿四放在太陽的位置，它會吞掉水星、金星、地球、火星，甚至到木星軌道附近。",
+      "intro": "參宿四在獵戶座的左上角，是一顆紅超巨星，已經接近生命末期，未來會發生超新星爆炸。",
+      "analogy": "如果把參宿四放在太陽的位置，它會吞掉水星、金星、地球和火星，表面一直到小行星帶。",
       "myth": {
         "wrong": "恆星的距離都量得很準？",
-        "right": "參宿四的距離估計約 550 光年，但誤差可達 ±50～100 光年。越遠的恆星越難量準。",
+        "right": "參宿四的距離估計約 550 光年，但可能再遠 100 光年、或再近 50 光年。越遠的恆星越難量準。",
         "source": "betelgeuse"
       },
       "hotspots": [
@@ -846,15 +866,16 @@
         },
         {
           "title": "可能爆炸",
-          "text": "在天文尺度上「很快」會變成超新星，但可能是十萬年內，不是明天。",
+          "text": "在天文尺度上「很快」會變成超新星，但估計還要約十萬年，不是明天。",
           "lat": -30,
           "lon": 150
         }
       ],
       "sources": [
         "betelgeuse",
-        "lightYear"
-      ]
+        "betelgeuseSize"
+      ],
+      "ownDirection": true
     },
     {
       "id": "galactic-center",
@@ -894,7 +915,8 @@
       ],
       "sources": [
         "galaxy"
-      ]
+      ],
+      "ownDirection": true
     },
     {
       "id": "lmc",
@@ -904,9 +926,8 @@
       "form": "galaxy",
       "color": "#bcd4ff",
       "galaxyStyle": "irregular",
-      "sizeText": "直徑約 14,000 光年",
-      "sizeNote": "待確認：直徑為常見公開數據",
-      "widthLy": 14000,
+      "sizeText": "直徑約 15,000 光年",
+      "widthLy": 15000,
       "distanceLy": 160000,
       "distance": {
         "ly": 160000,
@@ -926,7 +947,7 @@
         },
         {
           "title": "光的年齡",
-          "text": "你看到的光是 16 萬年前出發的，那時地球上還沒有現代人走出非洲。",
+          "text": "你看到的光是 16 萬年前出發的，那時的現代人大多還住在非洲。",
           "pos": [
             -0.7,
             0.02,
@@ -936,7 +957,8 @@
       ],
       "sources": [
         "lmc"
-      ]
+      ],
+      "ownDirection": true
     },
     {
       "id": "andromeda",
@@ -946,8 +968,8 @@
       "form": "galaxy",
       "color": "#d7e1ff",
       "galaxyStyle": "spiral",
-      "sizeText": "直徑約 220,000 光年",
-      "sizeNote": "待確認：直徑為常見公開數據",
+      "sizeText": "直徑約 220,000 光年（依量法不同）",
+      "sizeNote": "直徑沒有明確邊界，常見數字約 15 萬–22 萬光年；這裡用 22 萬",
       "widthLy": 220000,
       "distanceLy": 2500000,
       "distance": {
@@ -972,8 +994,8 @@
           ]
         },
         {
-          "title": "將與銀河系相遇",
-          "text": "它正朝我們接近，數十億年後可能與銀河系合併。",
+          "title": "會撞上銀河系嗎？",
+          "text": "它正朝我們接近。2025 年的研究估計，未來 100 億年內兩者相撞的機率約一半。",
           "pos": [
             0.72,
             0.05,
@@ -983,8 +1005,11 @@
       ],
       "sources": [
         "lightYear",
-        "myths"
-      ]
+        "myths",
+        "andromedaStars",
+        "andromedaFuture"
+      ],
+      "ownDirection": true
     }
   ]
 }

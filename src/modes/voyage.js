@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { makeBodyModel } from '../booths/bodyModels.js';
 import { makeLabelSprite } from '../ui/canvasText.js';
 import { formatKm, formatDuration, formatLy } from '../ui/format.js';
-import { measureKm } from '../data/bodyMath.js';
+import { measureKm, onRoute } from '../data/bodyMath.js';
 
 // Voyage (Stage 4): a 3-second countdown, then a straight flight to the target in the
 // space scene. Comfort rules: the view never rotates during motion (straight line only),
@@ -91,12 +91,26 @@ export function createVoyageMode({ space, camera, rig, bodies, cfg, comfort, onC
     space.scene.add(content);
     const total = segs.length * cfg.segmentLength;
     let n = 0;
+    hud.note(targetId === 'moon' ? '' : '示意航線：假設行星剛好排在同一方向');
     const movers = [];
-    // Bodies passed on the way (closer than the target), small, off to the sides.
+    // Bodies passed on the way (closer than the target), small, off to the sides. Stars and
+    // galaxies in other directions are not passed: a ring marks their distance instead.
     for (const b of booths) {
       const km = measureKm(b, C);
-      if (b.id === targetId || km >= tKm || km <= cfg.startKm) continue;
+      const how = onRoute(b, target, C);
+      if (!how || km <= cfg.startKm) continue;
       const z = -zOfKm(segs, km);
+      if (how === 'mark') {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(6, 0.03, 6, 96), new THREE.MeshBasicMaterial({ color: 0xffc46b, transparent: true, opacity: 0.7, toneMapped: false }));
+        ring.position.set(0, 1.6, z);
+        const far = b.distanceLy != null ? formatLy(b.distanceLy) : formatKm(km);
+        const l1 = makeLabelSprite(`${b.name}的距離：${far}`, 0.75, { glow: '#7a3d00', color: '#ffe3a3' });
+        l1.position.set(0, 9.1, z);
+        const l2 = makeLabelSprite('（它在別的方向）', 0.55, { glow: '#7a3d00', color: '#ffe3a3' });
+        l2.position.set(0, 8.3, z);
+        content.add(ring, l1, l2);
+        continue;
+      }
       const sideX = (n % 2 ? 1 : -1) * (5 + (n % 3) * 2.5);
       const m = makeBodyModel(b, 0.8);
       movers.push(m);
@@ -186,7 +200,7 @@ export function createVoyageMode({ space, camera, rig, bodies, cfg, comfort, onC
     setHud(f, segIdx, f.reverse ? 1 - e : e);
     if (!f.passedVoyager && f.path.voyagerZ != null && (f.reverse ? z > f.path.voyagerZ : z < f.path.voyagerZ)) {
       f.passedVoyager = true;
-      hud.flash('航海家 1 號｜人類目前最遠只到這裡');
+      hud.flash('航海家 1 號的距離｜人造物目前最遠只到這裡');
     }
     for (const m of f.path.movers) m.update(t);
     // Streaks: fixed in space (so they stream past), stretched by speed, and recycled
@@ -252,6 +266,7 @@ function makeHud() {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.9, (0.9 * H) / W), new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false }));
   let lines = [];
   let banner = '';
+  let note = '';
   let bannerLeft = 0;
   let progress = 0;
   let sinceDraw = 1;
@@ -269,6 +284,9 @@ function makeHud() {
       g.fillStyle = k === 0 ? '#ffffff' : '#bfe3ff';
       g.fillText(l, 36, 60 + k * 72);
     });
+    g.font = '500 34px "Planetarium Noto Sans TC", sans-serif';
+    g.fillStyle = '#ffe3a3';
+    if (!banner) g.fillText(note, 36, 338);
     if (!banner) {
       g.fillStyle = 'rgba(91,157,255,0.25)';
       g.fillRect(36, H - 48, W - 72, 14);
@@ -288,6 +306,9 @@ function makeHud() {
     mesh,
     set(l) {
       lines = l;
+    },
+    note(t) {
+      note = t;
     },
     progress(p) {
       progress = p;

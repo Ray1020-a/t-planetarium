@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { makeStarMaterial, makeStarGeometry, starTint, mulberry32, makeGlowTexture } from './starPoints.js';
 import { makeLabelSprite } from '../../ui/canvasText.js';
+import { projectConstellation } from '../../data/constellations.js';
 import { sunDistanceKm } from '../../data/bodyMath.js';
 import { formatKm, formatLength, formatDuration, formatRatio } from '../../ui/format.js';
 import { MATERIALS, makeBody, makeFramedSign, makePedestal, makeCables, makeDecal, makeLightPool, makeMedallion, faceRotation } from './fixtures.js';
@@ -67,17 +68,18 @@ export function buildDecor(layout, content, bodies, fit = {}) {
     const byId = Object.fromEntries(content.constellations.map((c) => [c.id, c]));
     for (const place of layout.constellations) {
       const c = byId[place.id];
-      const xs = c.stars.map((s) => s[0]);
-      const ys = c.stars.map((s) => s[1]);
+      const chart = projectConstellation(c);
+      const xs = chart.map((s) => s[0]);
+      const ys = chart.map((s) => s[1]);
       const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
       const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-      const local = c.stars.map(([u, v]) => [(u - cx) * place.scale, 0, (v - cy) * place.scale]);
+      const local = chart.map(([u, v]) => [(u - cx) * place.scale, 0, (v - cy) * place.scale]);
 
       const g = new THREE.Group();
       g.position.set(place.x, place.y, place.z);
       g.rotation.y = -place.angle;
       const stars = new THREE.Points(
-        makeStarGeometry(c.stars.map((s, k) => ({ position: local[k], color: [0.9, 0.95, 1.0], size: 0.05 + s[2] * 0.07, phase: k * 0.37 }))),
+        makeStarGeometry(chart.map((s, k) => ({ position: local[k], color: [0.9, 0.95, 1.0], size: 0.05 + s[2] * 0.07, phase: k * 0.37 }))),
         mat
       );
       stars.frustumCulled = false;
@@ -212,7 +214,7 @@ export function buildDecor(layout, content, bodies, fit = {}) {
     );
     disc.add(glow);
     holder.add(disc);
-    const label = makeLabelSprite('星系裝置・我們的銀河系也是這樣的螺旋', 0.13, { glow: '#5a3a10' });
+    const label = makeLabelSprite('星系裝置・我們的銀河系也有這樣的旋臂', 0.13, { glow: '#5a3a10' });
     label.position.set(0, -0.13, 0);
     holder.add(label);
     item('galaxy', holder, { mode: 'ceiling', searchRadius: 1.5, minScale: 0.7 });
