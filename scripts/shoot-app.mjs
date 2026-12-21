@@ -32,17 +32,20 @@ function closeUp(id, place, dist, lookH, side = 0) {
   const cx = x + fx * dist - fz * side, cz = z + fz * dist + fx * side;
   return [`${cx.toFixed(2)},${eye.toFixed(2)},${cz.toFixed(2)}`, `${x.toFixed(2)},${(layout.floorY + lookH).toFixed(2)},${z.toFixed(2)}`];
 }
-for (const w of layout.scaleWalk) VIEWS[`walk-${w.id}`] = closeUp(`walk-${w.id}`, w, w.id === 'earth' ? 1.0 : 0.85, w.id === 'sun' ? 1.0 : 1.15, w.id === 'earth' ? 0.3 : 0);
-VIEWS['size-lineup'] = closeUp('size-lineup', layout.sizeLineup, 1.9, 0.95);
+VIEWS['size-lineup'] = closeUp('size-lineup', layout.sizeLineup, 1.9, 1.15);
+VIEWS['size-table'] = closeUp('size-lineup', layout.sizeLineup, 0.75, 0.75, -0.4);
+for (const w of layout.scaleWalk) {
+  // On the trail before each piece: one look down at the medallion, one up at the orb.
+  const off = fit.items?.[`walk-${w.id}`]?.offset || [0, 0, 0];
+  const cam = (d) => `${(w.x - w.dir[0] * d).toFixed(2)},${eye.toFixed(2)},${(w.z - w.dir[1] * d).toFixed(2)}`;
+  VIEWS[`medal-${w.id}`] = [cam(1.1), `${w.x},${layout.floorY},${w.z}`];
+  VIEWS[`orb-${w.id}`] = [cam(w.id === 'sun' ? 0.7 : 1.4), `${(w.x + off[0]).toFixed(2)},${(w.y + off[1] - 0.1).toFixed(2)},${(w.z + off[2]).toFixed(2)}`];
+}
 {
-  // Earth: from the trail a little before it, looking at the pedestal.
-  const e = layout.scaleWalk.find((w) => w.id === 'earth');
-  const off = fit.items?.['walk-earth']?.offset || [0, 0, 0];
-  VIEWS['walk-earth'] = [`${(e.trail[0] - 0.2).toFixed(2)},${eye.toFixed(2)},${(e.trail[1] - 1.1).toFixed(2)}`, `${(e.x + off[0]).toFixed(2)},${(layout.floorY + 1.1).toFixed(2)},${(e.z + off[2]).toFixed(2)}`];
   // Galaxy: standing under its bay, looking up at it.
   const g = layout.galaxy;
   const go = fit.items?.galaxy?.offset || [0, 0, 0];
-  VIEWS['galaxy'] = [`${(g.x + go[0] + 0.3).toFixed(2)},${eye.toFixed(2)},${(g.z + go[2] + 2.0).toFixed(2)}`, `${(g.x + go[0]).toFixed(2)},${(g.y + go[1]).toFixed(2)},${(g.z + go[2]).toFixed(2)}`];
+  VIEWS['galaxy'] = [`${(g.x + go[0] + 0.3).toFixed(2)},${eye.toFixed(2)},${(g.z + go[2] + 1.3).toFixed(2)}`, `${(g.x + go[0]).toFixed(2)},${(g.y + go[1]).toFixed(2)},${(g.z + go[2]).toFixed(2)}`];
 }
 const names = only ? only.split(',') : Object.keys(VIEWS);
 

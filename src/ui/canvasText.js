@@ -81,11 +81,15 @@ export function makeTextPanel(lines, width, options = {}) {
   return mesh;
 }
 
+const measureCtx = document.createElement('canvas').getContext('2d');
+
 // A camera-facing label sprite `height` meters tall.
 export function makeLabelSprite(text, height, { color = '#ffffff', glow = '#6fa8ff', size = 72, bg = null } = {}) {
+  measureCtx.font = `600 ${size}px ${FONT_FAMILY}`;
   const { texture, aspect } = makeTextTexture([{ text, size, color, glow, weight: 600 }], {
-    width: Math.max(256, Math.ceil(text.length * size * 1.1 + 64)),
-    padding: 16,
+    width: Math.ceil(measureCtx.measureText(text).width + 40),
+    padding: 12,
+    lineGap: 0.2,
     bg,
     radius: 20,
   });

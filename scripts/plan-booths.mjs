@@ -27,12 +27,17 @@ const lecternA = cfg.lecternA;
 const rows = bodies.rows.map((row) => ({ ...row, ids: bodies.bodies.filter((b) => b.row === row.row).map((b) => b.id) }));
 const booths = [];
 const rowLabels = [];
+let prev = []; // B positions of the row in front
 rows.forEach((row, k) => {
   const a = lecternA + cfg.firstRowGap + k * cfg.rowSpacing;
   // Booth spot must be clear for the stand; the visitor spot in front (toward the lectern) too.
   const valid = [];
-  for (let b = bMin; b <= bMax + 1e-6; b += 0.1) {
-    if (clear(a, b, cfg.standClearance) && clear(a - cfg.visitorOffset, b, cfg.visitorClearance)) valid.push(+b.toFixed(2));
+  for (let b = bMin + (cfg.wallMargin ?? 0); b <= bMax + 1e-6; b += 0.1) {
+    // Rows are staggered: a visitor stands viewDistance in front, which is between two stands
+    // of the row ahead, not inside one.
+    const gapOk = prev.every((p) => Math.abs(p - b) >= cfg.stagger);
+    const awayFrom = (cfg.obstacles || []).every((o) => Math.hypot(o.a - a, o.b - b) >= o.r + 0.2);
+    if (gapOk && awayFrom && clear(a, b, cfg.standClearance) && clear(a - cfg.visitorOffset, b, cfg.visitorClearance)) valid.push(+b.toFixed(2));
   }
   const n = row.ids.length;
   // Largest spacing that still fits n booths on valid spots (greedy), then centre the set.
@@ -55,6 +60,7 @@ rows.forEach((row, k) => {
   if (!best) throw new Error(`第 ${row.row} 排放不下 ${n} 個攤位（可用位置 ${valid.length}）`);
   // Visitors read left→right from the lectern side: order booths by -b (their left is +b? see face).
   const order = [...best.picks].sort((x, y) => y - x);
+  prev = order;
   row.ids.forEach((id, i) => {
     const { x, z } = toXZ(a, order[i]);
     // Intro card side: the card opens 0.7 m to the booth's left (−B) and 0.3 m forward,

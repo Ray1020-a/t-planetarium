@@ -89,7 +89,14 @@ export function createSchoolFader(root) {
     get value() {
       return value;
     },
+    set: apply,
     to(target, seconds = 1.5) {
+      done?.(); // an interrupted fade counts as finished
+      done = null;
+      if (value === target) {
+        to = target;
+        return Promise.resolve();
+      }
       from = value;
       to = target;
       t = 0;

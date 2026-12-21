@@ -1,5 +1,5 @@
 {
-  "note": "協作坊以外區域的天文館裝置藝術內容。星座圖形為示意（相對位置經簡化），非精確星表座標。兩個比例模型的數字全部由 bodies.json 計算。放置位置由 scripts/plan-decor.mjs 自動計算，再由 scripts/fit-decor.mjs 檢查穿模與貼合天花板/地板。",
+  "note": "天文館裝置藝術內容。走廊（協作坊以外）只有懸吊、天花板與地面圖形，不放任何立柱或展示台；大小比例展示桌在協作坊內。星座圖形為示意（相對位置經簡化），非精確星表座標。比例模型的數字全部由 bodies.json 計算。放置位置由 scripts/plan-decor.mjs 計算，再由 scripts/fit-decor.mjs 檢查穿模。",
   "venueSign": {
     "title": "VR 校園天文館",
     "subtitle": "走進宇宙，從協作坊出發"
@@ -93,7 +93,8 @@
           4,
           6
         ]
-      ]
+      ],
+      "labelSide": -1
     },
     {
       "id": "bigdipper",
@@ -475,16 +476,9 @@
       "venus",
       "earth"
     ],
-    "magnify": 40,
-    "pedestalHeightM": 1.05,
-    "sideOffsetM": 0.55,
-    "sunIntro": [
-      "如果太陽是一顆籃球（直徑 24 cm）",
-      "比例 1:58 億，大小和距離都照真實比例",
-      "沿著星軌走，經過水星、金星",
-      "走到協作坊門口，就是地球的位置"
-    ],
-    "beyondTitle": "再往外走的話……",
+    "magnify": 60,
+    "sunLine": "如果太陽是一顆籃球",
+    "beyondTitle": "再往外走，同樣的籃球比例",
     "beyond": [
       "mars",
       "jupiter",
@@ -492,7 +486,11 @@
       "uranus",
       "neptune",
       "proxima"
-    ]
+    ],
+    "medallionRadius": {
+      "default": 0.55,
+      "earth": 0.45
+    }
   },
   "sizeLineup": {
     "title": "太陽與八大行星：大小比例模型",
@@ -510,6 +508,16 @@
       "neptune"
     ],
     "tableHeightM": 0.85,
-    "tableDepthM": 0.42
+    "tableDepthM": 0.42,
+    "place": {
+      "a": 5.5,
+      "b": 24
+    }
+  },
+  "galaxy": {
+    "near": {
+      "x": -0.8,
+      "z": 2.6
+    }
   }
 }

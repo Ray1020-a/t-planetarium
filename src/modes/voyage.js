@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { makeBodyModel } from '../booths/bodyModels.js';
-import { makeLabelSprite, makeTextTexture } from '../ui/canvasText.js';
+import { makeLabelSprite } from '../ui/canvasText.js';
 import { formatKm, formatDuration, formatLy } from '../ui/format.js';
 import { measureKm } from '../data/bodyMath.js';
 
@@ -91,6 +91,7 @@ export function createVoyageMode({ space, camera, rig, bodies, cfg, comfort, onC
     space.scene.add(content);
     const total = segs.length * cfg.segmentLength;
     let n = 0;
+    const movers = [];
     // Bodies passed on the way (closer than the target), small, off to the sides.
     for (const b of booths) {
       const km = measureKm(b, C);
@@ -98,10 +99,11 @@ export function createVoyageMode({ space, camera, rig, bodies, cfg, comfort, onC
       const z = -zOfKm(segs, km);
       const sideX = (n % 2 ? 1 : -1) * (5 + (n % 3) * 2.5);
       const m = makeBodyModel(b, 0.8);
+      movers.push(m);
       m.object.position.set(sideX, 1.6 + ((n % 4) - 1.5) * 0.8, z);
       content.add(m.object);
-      const l = makeLabelSprite(b.name, 0.45, { glow: '#5b9dff' });
-      l.position.set(sideX, m.object.position.y + 1.4, z);
+      const l = makeLabelSprite(b.name, 0.75, { glow: '#1d3f80' });
+      l.position.set(sideX, m.object.position.y + 1.55, z);
       content.add(l);
       n++;
     }
@@ -109,10 +111,10 @@ export function createVoyageMode({ space, camera, rig, bodies, cfg, comfort, onC
     const earth = makeBodyModel(byId.earth, 1.2);
     earth.object.position.set(-3, 1.6, 8);
     content.add(earth.object);
-    const el = makeLabelSprite('地球', 0.45, { glow: '#5b9dff' });
+    const el = makeLabelSprite('地球', 0.7, { glow: '#1d3f80' });
     el.position.set(-3, 3.3, 8);
     content.add(el);
-    return { content, total, voyagerZ: targetKm(tKm) };
+    return { content, movers, total, voyagerZ: targetKm(tKm) };
     function targetKm(tk) {
       const v = byId.voyager1 && measureKm(byId.voyager1, C);
       return v && v < tk && targetId !== 'voyager1' ? -zOfKm(segs, v) : null;
@@ -128,7 +130,7 @@ export function createVoyageMode({ space, camera, rig, bodies, cfg, comfort, onC
     const path = setupPath(targetId, segs, reverse);
     const order = reverse ? [...segs.keys()].reverse() : [...segs.keys()];
     return new Promise((resolve) => {
-      flight = { target, segs, path, order, step: 0, t: 0, pause: 0, reverse, resolve, onArrive, bannerUntil: 0, passedVoyager: false, lastZ: 0 };
+      flight = { target, segs, path, order, step: 0, t: 0, pause: 0, reverse, resolve, onArrive, passedVoyager: false, lastZ: reverse ? -path.total : 0, len: 0.3 };
       rig.rotation.y = reverse ? Math.PI : 0;
       rig.position.set(0, 0, reverse ? -path.total : 0);
       for (const st of streakData) st.worldZ = rig.position.z + (reverse ? 1 : -1) * (Math.random() * 160 - 10);
@@ -186,9 +188,13 @@ export function createVoyageMode({ space, camera, rig, bodies, cfg, comfort, onC
       f.passedVoyager = true;
       hud.flash('航海家 1 號｜人類目前最遠只到這裡');
     }
+    for (const m of f.path.movers) m.update(t);
     // Streaks: fixed in space (so they stream past), stretched by speed, and recycled
     // to the space ahead once they fall behind the visitor.
-    const len = Math.min(18, 0.4 + speed * 0.04);
+    // Length and brightness follow the speed smoothly, so starts and stops don't pop.
+    f.len += (Math.min(14, 0.3 + speed * 0.12) - f.len) * Math.min(1, dt * 5);
+    const len = f.len;
+    streaks.material.opacity = Math.min(0.85, 0.12 + len * 0.12);
     const ahead = f.reverse ? 1 : -1;
     for (let k = 0; k < N; k++) {
       const st = streakData[k];
@@ -209,9 +215,10 @@ export function createVoyageMode({ space, camera, rig, bodies, cfg, comfort, onC
   function setHud(f, segIdx, e) {
     const seg = f.segs[segIdx];
     const km = seg.fromKm * Math.pow(seg.toKm / seg.fromKm, e);
-    const shownKm = f.reverse ? km : km;
+    const shownKm = km;
     const c = (seg.toKm - seg.fromKm) / seg.seconds / C.lightSpeedKmPerS;
     const dist = shownKm >= C.lightYearKm * 0.1 ? formatLy(shownKm / C.lightYearKm) : formatKm(shownKm);
+    hud.progress(((f.reverse ? f.segs.length - 1 - segIdx : segIdx) + (f.reverse ? 1 - e : e)) / f.segs.length);
     hud.set([
       `${f.reverse ? '返航中' : '目標'}：${f.target.name}`,
       `${f.reverse ? '距離地球' : '已飛行'}：${dist}`,
@@ -246,6 +253,7 @@ function makeHud() {
   let lines = [];
   let banner = '';
   let bannerLeft = 0;
+  let progress = 0;
   let sinceDraw = 1;
   const draw = () => {
     g.clearRect(0, 0, W, H);
@@ -261,7 +269,12 @@ function makeHud() {
       g.fillStyle = k === 0 ? '#ffffff' : '#bfe3ff';
       g.fillText(l, 36, 60 + k * 72);
     });
-    if (banner) {
+    if (!banner) {
+      g.fillStyle = 'rgba(91,157,255,0.25)';
+      g.fillRect(36, H - 48, W - 72, 14);
+      g.fillStyle = '#7fd4ff';
+      g.fillRect(36, H - 48, (W - 72) * progress, 14);
+    } else {
       g.fillStyle = 'rgba(255,170,60,0.92)';
       g.fillRect(0, H - 84, W, 84);
       g.font = `700 44px "Planetarium Noto Sans TC", sans-serif`;
@@ -275,6 +288,9 @@ function makeHud() {
     mesh,
     set(l) {
       lines = l;
+    },
+    progress(p) {
+      progress = p;
     },
     flash(text) {
       banner = text;

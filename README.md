@@ -41,7 +41,7 @@ VR（Quest）：扳機＝點擊或對地板瞬移（只用瞬移移動）；左�
 - `src/data/bodies.json`：所有天體數據（含來源），兩個比例模型的數字都由它計算。
 - `src/config/booth-layout.json`：22 個攤位位置，由 `npm run plan-booths` 依講台位置與 `scene.json → booths` 參數產生。
 - `scene.json` 的 `measure`／`voyage`／`explore`：測距淡出程度與線長上限、飛行秒數與分段、近看放大尺寸。
-- `src/data/decor.json`：協作坊以外的裝置藝術內容（星座圖形、名稱、走廊行星吊飾顏色、歡迎牌文字）。
+- `src/data/decor.json`：裝置藝術內容。走廊只有天花板、吊掛與地面圖形（星座、星系、比例步道的地面圓盤與吊球），不放立柱；大小比例展示桌在協作坊內（`sizeLineup.place`）。
 - `src/config/layout.json`、`src/config/decor-layout.json`：由腳本自動產生，換模型或改隱藏清單後要重跑：
 
 ```bash
@@ -68,6 +68,7 @@ npm run dev:https      # 區網 HTTPS（自簽憑證），Quest 瀏覽器開 Net
 npm run dev            # 另開終端機
 npm run e2e            # 桌機完整流程（攤位→介紹卡→比大小→測距→啟航→近看→返航→CSV），截圖到 screenshots/flow/
 npm run shoot-vr       # 模擬 Quest 3 的 VR 截圖到 screenshots/vr/
+npm run shoot-explore  # 22 個天體的近看畫面逐一截圖到 screenshots/explore/，並檢查抵達與返航
 ```
 
 ## 分析工具（Stage 0）

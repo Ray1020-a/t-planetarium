@@ -12,6 +12,7 @@ export function createDesktopControls({ camera, rig, domElement, walkable, speed
   const right = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0);
   let canWalk = walkable;
+  const vel = new THREE.Vector2(); // smoothed walking velocity (m/s, world x/z)
 
   const onKey = (down) => (e) => {
     const k = e.code;
@@ -33,7 +34,7 @@ export function createDesktopControls({ camera, rig, domElement, walkable, speed
       canWalk = fn;
     },
     update(dt) {
-      if (!controls.isLocked || !canWalk) return;
+      if (!controls.isLocked || !canWalk) return void vel.set(0, 0);
       camera.getWorldDirection(forward);
       forward.y = 0;
       forward.normalize();
@@ -44,11 +45,13 @@ export function createDesktopControls({ camera, rig, domElement, walkable, speed
       if (keys.has('KeyS') || keys.has('ArrowDown')) mz -= 1;
       if (keys.has('KeyD') || keys.has('ArrowRight')) mx += 1;
       if (keys.has('KeyA') || keys.has('ArrowLeft')) mx -= 1;
-      if (!mx && !mz) return;
-      const len = Math.hypot(mx, mz);
-      const step = (speed * (keys.has('ShiftLeft') ? 1.8 : 1) * dt) / len;
-      const dx = (forward.x * mz + right.x * mx) * step;
-      const dz = (forward.z * mz + right.z * mx) * step;
+      const v = (speed * (keys.has('ShiftLeft') ? 1.8 : 1)) / (Math.hypot(mx, mz) || 1);
+      const k = 1 - Math.exp(-dt * 10); // reaches full speed in ~0.25 s, stops as softly
+      vel.x += ((forward.x * mz + right.x * mx) * v - vel.x) * k;
+      vel.y += ((forward.z * mz + right.z * mx) * v - vel.y) * k;
+      if (vel.lengthSq() < 1e-4) return;
+      const dx = vel.x * dt;
+      const dz = vel.y * dt;
       // Try the full move, then slide along each axis, so walls don't stop you dead.
       const { x, z } = rig.position;
       if (canWalk(x + dx, z + dz)) rig.position.set(x + dx, rig.position.y, z + dz);

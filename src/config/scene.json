@@ -8,10 +8,10 @@
     "background": "#04050d",
     "hemiSky": "#3a4a8c",
     "hemiGround": "#0c0a22",
-    "hemiIntensity": 1.6,
+    "hemiIntensity": 1.9,
     "venueMaxLights": 6,
     "venueLightColor": "#e2eaff",
-    "venueLightIntensity": 7,
+    "venueLightIntensity": 3.4,
     "fixtureMeshes": [
       "lamp_glow"
     ],
@@ -41,7 +41,43 @@
       "茶水間/tea_room_ceil_beam",
       "zzroom_ceil_soffit",
       "zzroom_ceil_beam"
-    ]
+    ],
+    "venueLightSpots": [
+      [
+        -0.6,
+        24,
+        1.1
+      ],
+      [
+        -0.6,
+        28,
+        1.1
+      ],
+      [
+        -0.6,
+        32,
+        1.1
+      ],
+      [
+        4,
+        24,
+        1.1
+      ],
+      [
+        4.2,
+        28.6,
+        1.1
+      ],
+      [
+        4,
+        32.2,
+        1.1
+      ]
+    ],
+    "windowSkyPrefix": "xfWin_sky",
+    "windowSkyTint": "#8f9ce0",
+    "moonColor": "#a9bcff",
+    "moonIntensity": 0.7
   },
   "hiddenNodesNote": "執行時隱藏（不改 .glb）。名稱為 GLB 原始節點名。Stage 1 經使用者確認：協作坊內桌椅與可移動雜物全部移除；講台、黑板/白板、門窗、投影、柱體、天花板設備保留。",
   "hiddenNodes": [
@@ -84,7 +120,7 @@
     "visitorClearance": 0.45,
     "minSpacing": 1.3,
     "maxSpacing": 2,
-    "measureLineHeight": 2.05,
+    "measureLineHeight": 1.78,
     "standHeight": 0.85,
     "modelHeight": 1.35,
     "modelRadius": 0.19,
@@ -94,14 +130,30 @@
         "b": 28.15,
         "r": 0.6,
         "note": "協作坊中間的柱子（網格座標 A/B，約 1.1 m 寬）；介紹卡避開它"
+      },
+      {
+        "a": 4.7,
+        "b": 24,
+        "r": 1.6,
+        "note": "大小比例展示桌（decor.json sizeLineup.place）與它前面的觀看空間"
       }
-    ]
+    ],
+    "collisionRadius": 0.42,
+    "viewDistance": 1.25,
+    "stagger": 0.65,
+    "lookHeight": 1.12,
+    "wallMargin": 0.6
   },
   "measure": {
     "wallOpacity": 0.1,
     "fadeSeconds": 1.5,
     "maxRealLength": 60,
-    "logMetersPerDecade": 0.55
+    "logMetersPerDecade": 0.32,
+    "rulerDistance": 2.35,
+    "view": {
+      "a": -2.45,
+      "sideB": 0.75
+    }
   },
   "voyage": {
     "countdownSeconds": 3,

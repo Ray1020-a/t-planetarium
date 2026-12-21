@@ -37,8 +37,9 @@ export function createInteraction({ renderer, camera, rig, desktop, getScene, cr
   function pick() {
     const list = [];
     for (const obj of clickables.keys()) if (visibleInScene(obj)) list.push(obj);
-    const blockers = [];
-    getScene().traverseVisible((o) => o.userData.isPanel && blockers.push(o));
+    // Panel faces sit next to their buttons.
+    const blockers = new Set();
+    for (const o of list) if (o.userData.buttonId) for (const s of o.parent.children) if (s.userData.isPanel) blockers.add(s);
     const hits = raycaster.intersectObjects([...list, ...blockers], true);
     for (const h of hits) {
       for (let o = h.object; o; o = o.parent) {
@@ -47,6 +48,14 @@ export function createInteraction({ renderer, camera, rig, desktop, getScene, cr
       }
     }
     return null;
+  }
+
+  // Tells objects (userData.onHover) when a ray starts / stops pointing at them.
+  let hovered = new Set();
+  function setHovered(next) {
+    for (const o of hovered) if (!next.has(o)) o.userData.onHover?.(false);
+    for (const o of next) if (!hovered.has(o)) o.userData.onHover?.(true);
+    hovered = next;
   }
 
   // --- Desktop ---
@@ -155,11 +164,13 @@ export function createInteraction({ renderer, camera, rig, desktop, getScene, cr
       const scene = getScene();
       if (reticle.parent !== scene) scene.add(reticle);
       reticle.visible = false;
+      const hot = new Set();
       if (renderer.xr.isPresenting) {
         for (const c of controllers) {
           if (!c.visible) continue;
           setRayFrom(c);
           const hit = enabled ? pick() : null;
+          if (hit) hot.add(hit.obj);
           c.userData.line.scale.z = hit ? hit.distance : 4;
           c.userData.line.material.color.set(hit ? 0xffe08a : 0x9fd8ff);
           if (!hit && enabled) {
@@ -172,8 +183,11 @@ export function createInteraction({ renderer, camera, rig, desktop, getScene, cr
         }
       } else if (desktop.isLocked && crosshair) {
         raycaster.setFromCamera(center, camera);
-        crosshair.classList.toggle('active', enabled && !!pick());
+        const hit = enabled ? pick() : null;
+        if (hit) hot.add(hit.obj);
+        crosshair.classList.toggle('active', !!hit);
       }
+      setHovered(hot);
     },
   };
 }

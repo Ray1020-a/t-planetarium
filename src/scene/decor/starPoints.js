@@ -89,7 +89,13 @@ export function mulberry32(seed) {
 }
 
 // Soft radial glow texture (for nebula patches and halos).
-export function makeGlowTexture(color, { size = 256, blobs = 0, seed = 1 } = {}) {
+const glowCache = new Map();
+export function makeGlowTexture(color, opts = {}) {
+  const key = JSON.stringify([color, opts]);
+  if (!glowCache.has(key)) glowCache.set(key, drawGlowTexture(color, opts));
+  return glowCache.get(key);
+}
+function drawGlowTexture(color, { size = 256, blobs = 0, seed = 1 } = {}) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
   const g = canvas.getContext('2d');

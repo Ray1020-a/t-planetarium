@@ -1,17 +1,19 @@
 import * as THREE from 'three';
 import { makePanel, placeInFront } from '../ui/panel3d.js';
 import { makeLabelSprite } from '../ui/canvasText.js';
+import { tween, popIn, easeInOut } from '../ui/tween.js';
 import { makeBody } from '../scene/decor/fixtures.js';
 import { createStarBackdrop } from './space.js';
 import { describeBody } from '../booths/introCard.js';
 import { measureKm, basketballMeters } from '../data/bodyMath.js';
 import { formatLength } from '../ui/format.js';
 
-// Measure mode (Stage 3): walls fade to ~10%, the sky turns to stars, and a glowing
-// line runs from the classroom ("Earth", the distance origin) to the target.
+// Measure mode (Stage 3): walls fade to ~10%, the sky turns to stars, and a glowing line
+// starts at the classroom ("Earth"). The visitor is placed behind Earth, looking along
+// the line (main.js uses viewpoint()), so the whole scene reads without turning around.
 //  real – the line has the true basketball-scale length; past maxRealLength it stops
 //         with "還要再往前 ○"
-//  log  – one ruler for all 22 bodies, every step is ×10 ("這是對數尺")
+//  log  – one ruler across the view for all 22 bodies, every step is ×10
 export function createMeasureMode({ scene, camera, boothLayout, bodies, cfg, interaction, schoolFader, onEnd, onVoyage }) {
   const C = bodies.constants;
   const byId = Object.fromEntries(bodies.bodies.map((b) => [b.id, b]));
@@ -19,117 +21,169 @@ export function createMeasureMode({ scene, camera, boothLayout, bodies, cfg, int
   const group = new THREE.Group();
   group.name = 'measure-mode';
   group.visible = false;
+  group.renderOrder = 10; // drawn after the see-through walls, which would otherwise veil the text
   scene.add(group);
   const backdrop = createStarBackdrop({ radius: 600 });
   backdrop.group.visible = false;
   scene.add(backdrop.group);
 
-  const origin = new THREE.Vector3(boothLayout.earth.x, boothLayout.earth.y, boothLayout.earth.z);
-  const dir = new THREE.Vector3(boothLayout.axis.east[0], 0, boothLayout.axis.east[1]).normalize();
-  const up = new THREE.Vector3(0, 1, 0);
-  const side = new THREE.Vector3().crossVectors(up, dir);
+  const E = boothLayout.earth;
+  const origin = new THREE.Vector3(E.x, E.y, E.z);
+  const dir = new THREE.Vector3(boothLayout.axis.east[0], 0, boothLayout.axis.east[1]);
+  const across = new THREE.Vector3(boothLayout.axis.across[0], 0, boothLayout.axis.across[1]); // the viewer's right
+  const X = new THREE.Vector3(1, 0, 0);
+  const at = (d, lift = 0, side = 0) => origin.clone().addScaledVector(dir, d).addScaledVector(across, side).setY(origin.y + lift);
+  const eyeD = cfg.view.a - origin.dot(dir); // the viewer's place along the line (negative: behind Earth)
 
-  let state = null; // { id, scale, content: Group, panel }
+  let state = null; // { id, scale, content, panel }
   let savedBackground = null;
+  const pulses = [];
+  const cancels = [];
+  const head = new THREE.Vector3();
 
   const glowMat = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
-  function beam(length, color = 0x7fd4ff) {
+  // Glowing line from `from` along `axis`; setLength() lets it grow.
+  function beam(from, axis, color, thin = 1) {
     const g = new THREE.Group();
-    const core = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1, 10, 1, true), glowMat(color, 1));
-    const halo = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1, 12, 1, true), glowMat(color, 0.25));
-    for (const m of [core, halo]) {
-      m.rotation.z = Math.PI / 2;
-      g.add(m);
+    for (const [r, o] of [[0.008, 1], [0.028, 0.28]]) {
+      g.add(new THREE.Mesh(new THREE.CylinderGeometry(r * thin, r * thin, 1, 12, 1, true).rotateZ(Math.PI / 2).translate(0.5, 0, 0), glowMat(color, o)));
     }
-    g.scale.x = length;
-    g.position.copy(origin).addScaledVector(dir, length / 2);
-    g.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), dir);
-    return g;
+    g.position.copy(from);
+    g.quaternion.setFromUnitVectors(X, axis);
+    return { g, setLength: (l) => (g.scale.x = Math.max(l, 1e-4)) };
   }
-  function marker(pos, color, r = 0.06) {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), new THREE.MeshBasicMaterial({ color, toneMapped: false }));
+  function marker(pos, color, r, pulse = false) {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), new THREE.MeshBasicMaterial({ color, toneMapped: false }));
     m.position.copy(pos);
+    if (pulse) {
+      const halo = new THREE.Mesh(new THREE.SphereGeometry(r * 1.9, 20, 14), glowMat(color, 0.35));
+      m.add(halo);
+      pulses.push((t) => halo.scale.setScalar(1 + 0.25 * Math.sin(t * 4)));
+    }
     return m;
   }
-  const at = (d, lift = 0) => origin.clone().addScaledVector(dir, d).addScaledVector(up, lift);
+  const label = (text, h, hot) => makeLabelSprite(text, h * 1.3, hot ? { glow: '#7a3d00', color: '#ffd28a' } : { glow: '#1d3f80' });
 
   function buildReal(target) {
     const g = new THREE.Group();
     const d = describeBody(target, bodies);
     const meters = basketballMeters(measureKm(target, C), C);
     const shown = Math.min(meters, cfg.maxRealLength);
-    g.add(beam(Math.max(shown, 0.02)));
-    g.add(marker(at(shown), 0xffe08a));
-    const lines = [
-      `${target.name}：${d.distance.replace(/^與(地球|太陽)(平均)?距離 ?/, '')}`,
-      d.light,
-      `籃球比例下＝${formatLength(meters)}`,
-    ];
-    if (meters > cfg.maxRealLength) lines.push(`線只畫到 ${formatLength(shown)}，還要再往前 ${formatLength(meters - shown)}`);
-    lines.forEach((t, k) => {
-      const s = makeLabelSprite(t, k === 0 ? 0.17 : 0.13, { glow: k === 3 ? '#ff9a3d' : '#5b9dff', color: k === 3 ? '#ffd28a' : '#ffffff' });
-      s.position.copy(at(Math.min(shown, 6) * 0.5 + 0.6, 0.62 - k * 0.17));
-      g.add(s);
-    });
-    // Ticks every metre (= 5.8 million km) for the first 20 m, so the scale is tangible.
+    const near = shown < 0.5; // the Moon is only 6.6 cm away at this scale
+    const earth = makeBody(byId.earth, near ? 0.02 : 0.06, { segments: 32 });
+    earth.position.copy(origin);
+    g.add(earth);
+    const el = label('地球（這間教室＝起點）', 0.075);
+    el.position.copy(at(0, near ? -0.1 : -0.15));
+    g.add(el);
+
+    const line = beam(origin, dir, 0x7fd4ff, near ? 0.3 : 1);
+    g.add(line.g);
+    const end = marker(origin, 0xffe08a, near ? 0.008 : 0.05, true);
+    g.add(end);
+    const ticks = [];
     for (let m = 1; m <= Math.min(20, shown); m++) {
-      const t = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.08, 0.008), glowMat(0x9fd8ff, 0.8));
+      const t = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.09, 0.012), glowMat(0x9fd8ff, 0.8));
       t.position.copy(at(m));
+      ticks.push([m, t]);
       g.add(t);
     }
-    if (meters > 20) {
-      const tick = makeLabelSprite('每一格 1 公尺＝580 萬 km', 0.06, { glow: '#5b9dff' });
-      tick.position.copy(at(2.5, -0.15));
-      g.add(tick);
-    }
+    cancels.push(
+      tween(
+        1.6,
+        (e) => {
+          const l = shown * e;
+          line.setLength(l);
+          end.position.copy(at(l));
+          for (const [m, t] of ticks) t.visible = m <= l;
+        },
+        { ease: easeInOut, delay: 0.4 }
+      )
+    );
+
+    // Read-out above the line, always the same distance from the viewer.
+    const lines = [
+      [`${target.name}：${d.measureText}`, 0.15, true],
+      [`光要走 ${d.lightText}`, 0.105],
+      [`籃球比例下＝${formatLength(meters)}`, 0.105],
+    ];
+    if (meters > cfg.maxRealLength) lines.push([`線畫到 ${shown} 公尺，還要再往前 ${formatLength(meters - shown)}`, 0.105, true]);
+    else if (shown > 2) lines.push(['一格 1 公尺＝580 萬 km', 0.085]);
+    let y = 0.86;
+    lines.forEach(([t, h, hot], k) => {
+      const s = label(t, h, hot);
+      s.position.copy(at(eyeD + 2.5, y, cfg.view.sideB));
+      g.add(s);
+      cancels.push(popIn(s, { delay: 0.5 + k * 0.18 }));
+      y -= h * 1.3 + 0.015;
+    });
     return g;
   }
 
   function buildLog(target) {
     const g = new THREE.Group();
-    const all = booths.map((b) => ({ b, km: measureKm(b, C) })).sort((x, y) => x.km - y.km);
+    const all = booths.map((b) => ({ b, km: measureKm(b, C) })).sort((a, b) => a.km - b.km);
     const lo = Math.floor(Math.log10(all[0].km));
     const hi = Math.ceil(Math.log10(all[all.length - 1].km));
     const per = cfg.logMetersPerDecade;
-    const xOf = (km) => (Math.log10(km) - lo) * per + 0.3;
-    g.add(beam(xOf(10 ** hi) + 0.1, 0x9f8cff));
+    const total = (hi - lo) * per;
+    const D = eyeD + cfg.rulerDistance;
+    const P = (x, lift = 0) => at(D, lift - 0.05, cfg.view.sideB - total / 2 + x);
+    const xOf = (km) => (Math.log10(km) - lo) * per;
+
+    const line = beam(P(-0.05), across, 0x9f8cff, 0.8);
+    g.add(line.g);
+    cancels.push(tween(1.2, (e) => line.setLength((total + 0.1) * e), { ease: easeInOut }));
     for (let e = lo; e <= hi; e++) {
-      const t = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.16, 0.01), glowMat(0xc8bcff, 0.9));
-      t.position.copy(at(xOf(10 ** e)));
+      const x = (e - lo) * per;
+      const t = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.09, 0.008), glowMat(0xc8bcff, 0.9));
+      t.position.copy(P(x));
       g.add(t);
-      const lab = makeLabelSprite(`10${sup(e)} km`, 0.07, { glow: '#8f7cff' });
-      lab.position.copy(at(xOf(10 ** e), -0.15));
+      const lab = label(`10${sup(e)}`, 0.1);
+      lab.position.copy(P(x, -0.13));
       g.add(lab);
     }
+    const cap = label('這是對數尺，每一格是 10 倍（單位：km）', 0.12);
+    cap.position.copy(P(total / 2, -0.3));
+    g.add(cap);
+
+    // Names stacked in rows (lowest free row first) with leader lines down to their marks.
+    const rows = [];
+    const leader = [];
     all.forEach(({ b, km }, k) => {
-      const isT = b.id === target.id;
-      g.add(marker(at(xOf(km)), isT ? 0xffe08a : 0x9fd8ff, isT ? 0.05 : 0.025));
-      const lab = makeLabelSprite(b.name, isT ? 0.12 : 0.075, { glow: isT ? '#ff9a3d' : '#5b9dff', color: isT ? '#ffd28a' : '#ffffff' });
-      lab.position.copy(at(xOf(km), (k % 3) * 0.12 + 0.14));
-      g.add(lab);
+      const hot = b.id === target.id;
+      const x = xOf(km);
+      g.add(marker(P(x), hot ? 0xffe08a : 0x9fd8ff, hot ? 0.026 : 0.014, hot));
+      const s = label(b.name, hot ? 0.135 : 0.112, hot);
+      const w = s.scale.x + 0.02;
+      let r = 0;
+      while (rows[r] !== undefined && rows[r] > x - w / 2) r++;
+      rows[r] = x + w / 2;
+      const y = 0.13 + r * 0.14;
+      s.position.copy(P(x, y));
+      g.add(s);
+      leader.push(...P(x, 0.02).toArray(), ...P(x, y - 0.055).toArray());
+      cancels.push(popIn(s, { delay: 0.15 + k * 0.04 }));
     });
-    const head = makeLabelSprite('這是對數尺，每一格是 10 倍', 0.16, { glow: '#8f7cff' });
-    head.position.copy(at(xOf(10 ** ((lo + hi) / 2)), 0.62));
-    g.add(head);
+    const lg = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(leader, 3));
+    g.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x6f8fd0, transparent: true, opacity: 0.45, depthWrite: false })));
     return g;
   }
 
   function buildPanel(target) {
-    const d = describeBody(target, bodies);
+    const real = state.scale === 'real';
     const p = makePanel({
-      width: 0.8,
+      width: 1.1,
+      padding: 34,
       accent: '#9fd8ff',
       blocks: [
-        { text: `測距：地球 → ${target.name}`, size: 46, weight: 700, color: '#ffffff' },
-        { text: `${d.distance}\n`.trim(), size: 30, color: '#cfe3ff', gap: 4 },
-        { text: d.light, size: 30, color: '#cfe3ff', gap: 4 },
-        { text: d.ball, size: 30, color: '#ffe3a3' },
-        ...(target.measureApprox ? [{ text: bodies.measureNote, size: 22, color: '#8fa6cc' }] : []),
-        { text: state.scale === 'real' ? '目前：真實比例（籃球比例 1:58 億）' : '目前：對數比例（每一格 ×10）', size: 28, color: '#9fd8ff' },
+        { text: `測距：地球 → ${target.name}`, size: 52, weight: 700, color: '#ffffff', gap: 10 },
+        { text: real ? '真實比例：太陽縮成籃球（1:58 億）' : '對數比例：每往右一格，距離就變 10 倍', size: 38, color: '#9fd8ff', gap: 8 },
+        ...(target.measureApprox ? [{ text: '距離會隨公轉改變，這裡用最接近地球時的近似值', size: 32, color: '#a9bbdc' }] : []),
       ],
       buttons: [
-        { id: 'real', label: '真實比例', primary: state.scale === 'real' },
-        { id: 'log', label: '對數比例', primary: state.scale === 'log' },
+        { id: 'real', label: '真實比例', primary: real },
+        { id: 'log', label: '對數比例', primary: !real },
         { id: 'voyage', label: '啟航' },
         { id: 'end', label: '結束測距' },
       ],
@@ -137,80 +191,80 @@ export function createMeasureMode({ scene, camera, boothLayout, bodies, cfg, int
     interaction.add(p.buttons.real, () => setScale('real'));
     interaction.add(p.buttons.log, () => setScale('log'));
     interaction.add(p.buttons.voyage, () => onVoyage(state.id));
-    interaction.add(p.buttons.end, () => end());
+    interaction.add(p.buttons.end, () => onEnd(state.id));
     return p;
   }
 
+  function clearContent() {
+    for (const c of cancels.splice(0)) c();
+    pulses.length = 0;
+    if (!state?.content) return;
+    group.remove(state.content);
+    interaction.remove(state.content);
+    state.panel?.group.userData.dispose();
+    state.content.traverse((o) => {
+      if (!o.isSprite) return;
+      o.material.map?.dispose();
+      o.material.dispose();
+    });
+  }
   function rebuild() {
     const target = byId[state.id];
-    if (state.content) {
-      group.remove(state.content);
-      interaction.remove(state.content);
-    }
+    const pose = state.panel?.group;
+    clearContent();
     state.content = new THREE.Group();
-    const earth = makeBody(byId.earth, 0.1, { segments: 32 });
-    earth.position.copy(origin);
-    state.content.add(earth);
-    const el = makeLabelSprite('地球（這間教室＝測距起點）', 0.07, { glow: '#5b9dff' });
-    el.position.copy(origin).y += 0.2;
-    state.content.add(el);
     state.content.add(state.scale === 'real' ? buildReal(target) : buildLog(target));
-    const oldPose = state.panel?.group;
     const panel = buildPanel(target);
-    if (oldPose) panel.group.position.copy(oldPose.position), panel.group.quaternion.copy(oldPose.quaternion);
-    else placeInFront(panel.group, camera, 1.1, -0.3);
+    if (pose) panel.group.position.copy(pose.position), panel.group.quaternion.copy(pose.quaternion);
+    else placeInFront(panel.group, camera, 1.3, -0.62);
     state.panel = panel;
     state.content.add(panel.group);
     group.add(state.content);
+    // three.js takes the draw order from the innermost group, so set it on all of them.
+    state.content.traverse((o) => o.isGroup && (o.renderOrder = group.renderOrder));
   }
-
   function setScale(s) {
     if (!state || state.scale === s) return;
     state.scale = s;
     rebuild();
   }
 
-  async function start(id) {
-    if (!state) {
-      savedBackground = scene.background;
-      scene.background = new THREE.Color(0x000004);
-      backdrop.group.visible = true;
-      group.visible = true;
-      schoolFader.to(cfg.wallOpacity, 1.5);
-    }
-    state = { id, scale: state?.scale || 'real', content: state?.content, panel: null };
-    rebuild();
-  }
-
-  async function end({ silent = false } = {}) {
-    if (!state) return;
-    if (state.content) {
-      group.remove(state.content);
-      interaction.remove(state.content);
-    }
-    const id = state.id;
-    state = null;
-    group.visible = false;
-    backdrop.group.visible = false;
-    scene.background = savedBackground;
-    await schoolFader.to(1, silent ? 0.01 : 1.5);
-    if (!silent) onEnd?.(id);
-  }
-
   return {
-    start,
-    end,
+    // Where the visitor stands (world x/z) and the point to look at.
+    viewpoint() {
+      const p = at(eyeD, 0, cfg.view.sideB);
+      return { x: p.x, z: p.z, look: at(eyeD + 3, 0, cfg.view.sideB) };
+    },
+    start(id) {
+      if (!state) {
+        savedBackground = scene.background;
+        scene.background = new THREE.Color(0x000004);
+        backdrop.group.visible = true;
+        group.visible = true;
+        schoolFader.to(cfg.wallOpacity, cfg.fadeSeconds);
+      }
+      state = { ...state, id, scale: state?.scale || 'real' };
+      rebuild();
+    },
+    async end({ instant = false } = {}) {
+      if (!state) return;
+      clearContent();
+      state = null;
+      group.visible = false;
+      backdrop.group.visible = false;
+      scene.background = savedBackground;
+      await schoolFader.to(1, instant ? 0.01 : cfg.fadeSeconds);
+    },
     get active() {
       return !!state;
     },
-    get targetId() {
-      return state?.id;
-    },
     update(t) {
-      if (state) backdrop.update(t, camera.getWorldPosition(new THREE.Vector3()));
+      if (!state) return;
+      for (const p of pulses) p(t);
+      backdrop.update(t, camera.getWorldPosition(head));
     },
   };
 }
 
-const SUP = { '-': '⁻', 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹' };
+const SUP = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹' };
 const sup = (n) => String(n).split('').map((c) => SUP[c]).join('');

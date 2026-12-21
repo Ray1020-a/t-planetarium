@@ -158,17 +158,14 @@ const clearance = (p) => {
   for (const q of points) if (!q.room) best = Math.min(best, dist(p, q));
   return best;
 };
-const distToPath = (p) => Math.min(...path.map(([x, z]) => Math.hypot(p.x - x, p.z - z)));
-const sideFree = (x, z) => {
-  const p = nearest({ x, z }, points);
-  return !!p.room && dist(p, { x, z }) < step;
-};
-
 // --- True-scale walk (籃球比例): real distances measured along the trail. ---
 const bodies = JSON.parse(fs.readFileSync('src/data/bodies.json', 'utf-8'));
 const byId = Object.fromEntries(bodies.bodies.map((b) => [b.id, b]));
 const ratio = bodies.constants.basketballScale.ratio;
-const SUN_S = 0.6; // the Sun stands a little way along the trail, beside it
+// Corridor pieces are floor medallions on the trail and orbs hung above them; nothing stands
+// on the floor outside the venue.
+const SUN_S = 0.6;
+const HEADROOM = 2.05; // free height under hanging pieces
 const scaleWalk = [];
 for (const id of decor.scaleWalk.bodies) {
   const b = byId[id];
@@ -177,44 +174,29 @@ for (const id of decor.scaleWalk.bodies) {
   const s = SUN_S + meters;
   if (s > pathLength) throw new Error(`${id} 的比例距離 ${meters.toFixed(1)} m 超過星軌長度 ${pathLength.toFixed(1)} m`);
   const p = at(s);
-  const normal = [-p.dir[1], p.dir[0]];
-  // Stand on whichever side of the trail has free floor (prefer the left).
-  const off = decor.scaleWalk.sideOffsetM;
-  let side = 1;
-  if (!sideFree(p.x + normal[0] * off, p.z + normal[1] * off)) side = -1;
-  const x = p.x + normal[0] * off * side;
-  const z = p.z + normal[1] * off * side;
-  // Plaque faces the trail, snapped to the building grid.
-  const face = snap(Math.atan2(p.z - z, p.x - x));
-  scaleWalk.push({ id, s: r3(s), meters: r3(meters), x: r3(x), z: r3(z), trail: [r3(p.x), r3(p.z)], face: r3(face) });
+  const ceil = ceilAt(p.x, p.z, 0.5) ?? floorY + 2.6;
+  // The Sun hangs in a ceiling recess: keep it below the recess edge (2.32 m), or it looks
+  // cut in half from across the lobby. The others sit just under the ceiling (radius + cap).
+  const y = id === 'sun' ? floorY + 2.165 : Math.max(floorY + HEADROOM + 0.13, Math.min(ceil - 0.13, floorY + HEADROOM + 0.35));
+  scaleWalk.push({ id, s: r3(s), meters: r3(meters), x: r3(p.x), z: r3(p.z), y: r3(y), medalR: decor.scaleWalk.medallionRadius[id] ?? decor.scaleWalk.medallionRadius.default, dir: p.dir.map(r3) });
 }
 
-// --- Size lineup: the most open lobby spot that is well off the trail. ---
-const lobby = free.filter((p) => p.room === '小舞台' && p.ceilY != null);
-const lineupCands = lobby.filter((p) => distToPath(p) >= 1.8 && clearance(p) >= 1.4);
-const lineSpot = lineupCands.reduce((b, p) => (clearance(p) > clearance(b) ? p : b), lineupCands[0]);
-const nearPath = path.reduce((b, q) => (Math.hypot(q[0] - lineSpot.x, q[1] - lineSpot.z) < Math.hypot(b[0] - lineSpot.x, b[1] - lineSpot.z) ? q : b), path[0]);
-// Long axis perpendicular to the line of sight from the trail, so the whole row is visible from it.
-const look = Math.atan2(lineSpot.z - nearPath[1], lineSpot.x - nearPath[0]);
-const sizeLineup = { x: lineSpot.x, z: lineSpot.z, axis: r3(snap(look + Math.PI / 2)), face: r3(snap(look + Math.PI)) };
-
-// --- Galaxy: under the highest ceiling bay of the lobby (well above head height). ---
-const galaxyCands = lobby.filter((p) => p.ceilY - floorY >= 2.6);
-const galaxySpot = galaxyCands.reduce((b, p) => (clearance(p) > clearance(b) ? p : b), galaxyCands[0]);
-const gCeil = ceilAt(galaxySpot.x, galaxySpot.z, 0.5);
-const galaxy = {
-  x: galaxySpot.x,
-  z: galaxySpot.z,
-  y: r3(gCeil - 0.32),
-  radius: r3(Math.min(0.8, clearance(galaxySpot) * 0.9)),
+// --- Size lineup: a table inside the venue, at grid coordinates A/B from decor.json. ---
+const lp = decor.sizeLineup.place;
+const sizeLineup = {
+  x: r3(lp.a * Math.cos(GRID) - lp.b * Math.sin(GRID)),
+  z: r3(lp.a * Math.sin(GRID) + lp.b * Math.cos(GRID)),
+  face: r3(GRID + Math.PI),
 };
 
-// Welcome kiosk: a little way along the path, set off to the side, facing the arrival point (snapped).
-const w = at(Math.min(2.6, pathLength * 0.3));
-let wSide = [-w.dir[1], w.dir[0]];
-if (!sideFree(w.x + wSide[0] * 0.9, w.z + wSide[1] * 0.9)) wSide = [-wSide[0], -wSide[1]];
-const wx = w.x + wSide[0] * 0.9, wz = w.z + wSide[1] * 0.9;
-const welcome = { x: r3(wx), z: r3(wz), face: r3(snap(Math.atan2(start.z - wz, start.x - wx))) };
+// --- Galaxy: a wide, nearly flat spiral just under the ceiling where the lobby turns into
+// the corridor (decor.json galaxy.near). ---
+const galaxySpot = nearest(decor.galaxy.near, free.filter((p) => p.zone !== VENUE && p.ceilY != null && p.ceilY - floorY > 2.25));
+const galaxy = { x: galaxySpot.x, z: galaxySpot.z, y: r3(ceilAt(galaxySpot.x, galaxySpot.z, 0.9) - 0.12), radius: 0.8 };
+
+// Welcome sign: hung over the trail, facing the arrival point (snapped).
+const w = at(Math.min(3.2, pathLength * 0.3));
+const welcome = { x: r3(w.x), z: r3(w.z), face: r3(snap(Math.atan2(start.z - w.z, start.x - w.x))) };
 
 // Venue entrance marker; the sign hangs over the doorway facing the approach (snapped).
 const beforeEntrance = cellPath[Math.max(0, cellPath.length - 3)];

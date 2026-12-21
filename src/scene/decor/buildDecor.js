@@ -3,9 +3,11 @@ import { makeStarMaterial, makeStarGeometry, starTint, mulberry32, makeGlowTextu
 import { makeLabelSprite } from '../../ui/canvasText.js';
 import { sunDistanceKm } from '../../data/bodyMath.js';
 import { formatKm, formatLength, formatDuration, formatRatio } from '../../ui/format.js';
-import { MATERIALS, makeBody, makeFramedSign, makeKiosk, makePedestal, makePlaque, makeCables, makeDecal, makeLightPool, faceRotation } from './fixtures.js';
+import { MATERIALS, makeBody, makeFramedSign, makePedestal, makeCables, makeDecal, makeLightPool, makeMedallion, faceRotation } from './fixtures.js';
 
-// Planetarium installation art for everything outside the venue room.
+// Planetarium installation art. Outside the venue everything hangs, glows on the ceiling or
+// lies flat on the floor (no stands or pillars in the corridor); the size-lineup table is
+// inside the venue.
 //   layout  – src/config/decor-layout.json (scripts/plan-decor.mjs): where things go
 //   content – src/data/decor.json: what they say / look like
 //   bodies  – src/data/bodies.json: every astronomical number
@@ -103,8 +105,8 @@ export function buildDecor(layout, content, bodies, fit = {}) {
       nebula.position.y = 0.012;
       g.add(nebula);
 
-      const label = makeLabelSprite(`${c.name}・${c.tag}`, 0.13, { glow: c.nebula });
-      label.position.set(0, -0.2, zSpan / 2 + 0.1);
+      const label = makeLabelSprite(`${c.name}・${c.tag}`, 0.17, { glow: '#1d3f80' });
+      label.position.set(0, -0.16, (c.labelSide ?? 1) * (zSpan / 2 + 0.12));
       g.add(label);
       item(`constellation-${c.id}`, g, { mode: 'ceiling', searchRadius: 1.8, minScale: 0.5 });
     }
@@ -112,6 +114,9 @@ export function buildDecor(layout, content, bodies, fit = {}) {
 
   // 3. Glowing star-trail on the floor from the elevator to the venue entrance.
   const trail = makeTrailSampler(layout.path);
+  // The trail pauses at the scale-walk medallions so dots don't run through their text.
+  const MEDAL_R = 0.55;
+  const onMedal = (s) => layout.scaleWalk.some((w) => Math.abs(w.s - s) < MEDAL_R + 0.08);
   {
     const spacing = 0.3;
     const count = Math.floor(trail.total / spacing);
@@ -125,7 +130,8 @@ export function buildDecor(layout, content, bodies, fit = {}) {
     for (let k = 0; k < count; k++) {
       const { p } = trail.at(k * spacing);
       const y = fit.trailFloor?.[k] ?? floorY;
-      m4.makeTranslation(p.x, y + 0.006, p.y);
+      if (onMedal(k * spacing)) m4.makeScale(0, 0, 0);
+      else m4.makeTranslation(p.x, y + 0.006, p.y);
       dots.setMatrixAt(k, m4);
       along.push(k * spacing);
     }
@@ -168,61 +174,67 @@ export function buildDecor(layout, content, bodies, fit = {}) {
       const { p, d } = trail.at(s);
       q.setFromAxisAngle(yAxis, Math.atan2(-d.x, -d.y));
       const y = fit.trailFloor?.[Math.round(s / spacing)] ?? floorY;
-      m4.compose(new THREE.Vector3(p.x, y + 0.008, p.y), q, new THREE.Vector3(1, 1, 1));
+      m4.compose(new THREE.Vector3(p.x, y + 0.008, p.y), q, new THREE.Vector3().setScalar(onMedal(s) ? 0 : 1));
       chevrons.setMatrixAt(k, m4);
     }
     chevrons.name = 'decor-trail-chevrons';
     group.add(chevrons);
   }
 
-  // 4. Galaxy installation under the high ceiling bay of the arrival lobby, hung on cables.
+  // 4. Galaxy: a wide spiral floating just under the ceiling at the start of the corridor.
   {
     const g = layout.galaxy;
     const rand = mulberry32(42);
     const stars = [];
-    const arms = 3;
-    const n = 5000;
+    const n = 6000;
+    const warm = new THREE.Color(1, 0.8, 0.52), blue = new THREE.Color(0.42, 0.62, 1);
+    const color = new THREE.Color();
     for (let k = 0; k < n; k++) {
-      const r = Math.pow(rand(), 0.7) * g.radius;
-      const arm = k % arms;
-      const theta = (arm / arms) * Math.PI * 2 + ((r * 4.2) / g.radius) * Math.PI * 0.55 + (rand() - 0.5) * (0.5 + (1 - r / g.radius) * 0.8);
-      const thick = (1 - r / g.radius) * 0.05 + 0.008;
-      const core = 1 - r / g.radius;
-      const color = new THREE.Color().setHSL(0.6 - core * 0.5, 0.7, 0.55 + core * 0.35);
-      stars.push({ position: [Math.cos(theta) * r, (rand() - 0.5) * thick, Math.sin(theta) * r], color: [color.r, color.g, color.b], size: 0.008 + rand() * 0.012 + core * 0.01, phase: -1 });
+      const u = Math.pow(rand(), 0.8);
+      const r = u * g.radius;
+      const spread = (rand() + rand() + rand() - 1.5) * 0.75;
+      const theta = rand() < 0.35 ? rand() * Math.PI * 2 : (k % 2) * Math.PI + Math.log(u + 0.12) * 2.6 + spread;
+      const core = 1 - u;
+      color.copy(blue).lerp(warm, core).multiplyScalar(1.25 - core * 0.6);
+      stars.push({ position: [Math.cos(theta) * r, (rand() - 0.5) * (0.01 + core * 0.05), Math.sin(theta) * r], color: [color.r, color.g, color.b], size: 0.009 + rand() * 0.014, phase: -1 });
     }
     const galaxy = new THREE.Points(makeStarGeometry(stars), makeStarMaterial({ twinkle: false }));
     galaxy.frustumCulled = false;
     const holder = new THREE.Group();
     holder.position.set(g.x, g.y, g.z);
     const disc = new THREE.Group();
-    disc.rotation.set(0.32, 0, 0.1); // gently tipped toward the arrival point
+    disc.rotation.set(0.06, 0, 0.03);
     disc.add(galaxy);
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeGlowTexture('#ffd9a0'), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
-    glow.scale.setScalar(g.radius * 0.8);
+    // Flat glow in the disc plane (a camera-facing one would cut through the ceiling).
+    const glow = new THREE.Mesh(
+      new THREE.PlaneGeometry(g.radius * 1.1, g.radius * 1.1).rotateX(Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map: makeGlowTexture('#ffd9a0'), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })
+    );
     disc.add(glow);
     holder.add(disc);
-    const label = makeLabelSprite('星系裝置・我們的銀河系也是這樣的螺旋', 0.1, { glow: '#ffd9a0' });
-    label.position.set(0, -g.radius * Math.sin(0.32) - 0.12, 0);
+    const label = makeLabelSprite('星系裝置・我們的銀河系也是這樣的螺旋', 0.13, { glow: '#5a3a10' });
+    label.position.set(0, -0.13, 0);
     holder.add(label);
-    item('galaxy', holder, { mode: 'hang', minBottom: 2.05, cables: [[-g.radius * 0.7, 0], [g.radius * 0.7, 0]] });
+    item('galaxy', holder, { mode: 'ceiling', searchRadius: 1.5, minScale: 0.7 });
     animated.push((t) => (galaxy.rotation.y = -t * 0.05));
-    hangCables(holder);
   }
 
-  // 5. Welcome kiosk near the elevator, and the venue sign over 協作坊's doorway.
+  // 5. Welcome sign hung near the elevator, and the venue sign over 協作坊's doorway.
   {
     const w = layout.welcome;
-    const kiosk = makeKiosk(
+    const hello = makeFramedSign(
       [
-        { text: content.welcome.title, size: 72, color: '#ffffff', glow: '#5a9cff', weight: 700 },
-        ...content.welcome.lines.map((t) => ({ text: t, size: 46, color: '#cfe3ff' })),
+        { text: content.welcome.title, size: 84, color: '#ffffff', glow: '#5a9cff', weight: 700 },
+        { text: content.welcome.lines.join(''), size: 50, color: '#cfe3ff' },
       ],
-      0.9
+      1.25,
+      { textOptions: { padding: 26 } }
     );
-    kiosk.position.set(w.x, floorY, w.z);
-    kiosk.rotation.y = faceRotation(w.face);
-    item('welcome', kiosk, { mode: 'floor' });
+    hello.position.set(w.x, floorY + 2.02, w.z);
+    hello.rotation.y = faceRotation(w.face);
+    const hw = hello.userData.size.width;
+    item('welcome', hello, { mode: 'hang', minBottom: 2.0, minScale: 0.7, cables: [[-hw * 0.4, 0], [hw * 0.4, 0]] });
+    hangCables(hello, hello.userData.size.height);
 
     const e = layout.venueEntrance;
     const sign = makeFramedSign(
@@ -246,6 +258,8 @@ export function buildDecor(layout, content, bodies, fit = {}) {
     );
     ring.position.set(e.x, floorY + 0.006, e.z);
     ring.name = 'decor-entrance-ring';
+    // Earth's medallion already marks the doorway when it lies right next to it.
+    ring.visible = layout.scaleWalk.every((w) => Math.hypot(w.x - e.x, w.z - e.z) > MEDAL_R + 0.75);
     group.add(ring);
     animated.push((t) => {
       const s = 1 + 0.08 * Math.sin(t * 2.5);
@@ -254,98 +268,79 @@ export function buildDecor(layout, content, bodies, fit = {}) {
     });
   }
 
-  // 6. True-scale walk (籃球比例): the Sun is a basketball at the elevator, the planets
-  //    stand at their real scaled distances along the trail; Earth is at 協作坊's door.
+  // 6. True-scale walk (籃球比例): glowing floor medallions at the real scaled distances along
+  //    the trail, each with its body hung above it. The Sun is a basketball at true scale;
+  //    the planets would be 1–2 mm beads, so the orbs are enlarged and say so.
   {
     const cfg = content.scaleWalk;
     const ratio = C.basketballScale.ratio;
-    const H = cfg.pedestalHeightM;
     for (const place of layout.scaleWalk) {
       const b = body[place.id];
+      const isSun = place.id === 'sun';
       const radius = (b.diameterKm * 1000) / ratio / 2;
-      const g = new THREE.Group();
-      g.position.set(place.x, floorY, place.z);
-      g.rotation.y = faceRotation(place.face);
-      g.add(makePedestal(H, { radius: place.id === 'sun' ? 0.13 : 0.08 }));
-      g.add(makeLightPool(0.45, place.id === 'sun' ? '#ffb347' : '#6f9dff'));
+      const tint = isSun ? '#ffb347' : '#6fb6ff';
 
-      const sphere = makeBody(b, radius, { segments: place.id === 'sun' ? 48 : 24 });
-      sphere.position.y = H + radius + (place.id === 'sun' ? 0.01 : 0.03);
-      g.add(sphere);
-      if (place.id === 'sun') {
-        const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeGlowTexture('#ffb347'), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
-        glow.scale.setScalar(radius * 5);
-        glow.position.copy(sphere.position);
-        g.add(glow);
-        animated.push((t) => (sphere.rotation.y = t * 0.1));
-      } else {
-        // A pin holds the real-size bead; a glass dome protects it; a magnifier shows it enlarged.
-        const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.0008, 0.0008, 0.03, 6), MATERIALS.metal);
-        pin.position.y = H + 0.015;
-        g.add(pin);
-        const dome = new THREE.Mesh(new THREE.SphereGeometry(0.05, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), MATERIALS.glass);
-        dome.position.y = H;
-        g.add(dome);
-        const mag = cfg.magnify;
-        const big = makeBody(b, radius * mag, { segments: 32 });
-        const lensR = Math.max(0.05, radius * mag * 1.35);
-        const lensY = H + 0.3 + lensR;
-        big.position.set(0, lensY, 0);
-        g.add(big);
-        animated.push((t) => (big.rotation.y = t * 0.3));
-        const lens = new THREE.Mesh(new THREE.TorusGeometry(lensR, 0.006, 8, 64), MATERIALS.metal);
-        lens.position.y = lensY;
-        g.add(lens);
-        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, lensY - lensR - H, 8), MATERIALS.metal);
-        arm.position.set(0, (lensY - lensR + H) / 2, -0.06);
-        g.add(arm);
-        const magLabel = makeLabelSprite(`放大 ${mag} 倍`, 0.035, { glow: '#5b9dff' });
-        magLabel.position.set(0, lensY + lensR + 0.03, 0);
-        g.add(magLabel);
-      }
-
-      const meters = place.meters;
-      const lines =
-        place.id === 'sun'
+      const medal = makeMedallion(
+        isSun
           ? [
-              { text: `${cfg.title}　${formatRatio(ratio)}`, size: 50, color: '#ffd28a', weight: 700 },
-              ...cfg.sunIntro.map((t) => ({ text: t, size: 40, color: '#e6eeff' })),
+              { text: cfg.sunLine, size: 58, color: '#ffe3b0' },
+              { text: '太陽', size: 190, color: '#ffd28a', weight: 700 },
+              { text: `直徑 ${formatLength(radius * 2)}`, size: 76, color: '#ffffff', weight: 700 },
+              { text: `比例 ${formatRatio(ratio)}`, size: 58, color: '#ffe3b0' },
             ]
           : [
-              { text: `${b.name}　${formatRatio(ratio)}`, size: 54, color: '#ffffff', weight: 700 },
-              { text: `直徑 ${formatKm(b.diameterKm)} → 這裡 ${formatLength(radius * 2)}`, size: 40, color: '#cfe3ff' },
-              { text: `距太陽 ${formatKm(sunDistanceKm(b))} → 這裡 ${formatLength(meters)}`, size: 40, color: '#cfe3ff' },
-              ...(place.id === 'earth'
-                ? [{ text: `太陽光走到地球要 ${formatDuration((sunDistanceKm(b)) / C.lightSpeedKmPerS)}`, size: 40, color: '#9fe3ff' }]
-                : []),
-            ];
-      const plaque = makePlaque(lines, place.id === 'sun' ? 0.56 : 0.46);
-      const colR = place.id === 'sun' ? 0.13 : 0.08;
-      plaque.position.set(0, H - 0.05 - plaque.userData.height / 2, colR + 0.012);
-      g.add(plaque);
+              { text: `距太陽 ${formatKm(sunDistanceKm(b))}`, size: 58, color: '#bfe3ff' },
+              { text: b.name, size: 180, color: '#ffffff', weight: 700 },
+              { text: `走了 ${formatLength(place.meters)}`, size: 84, color: '#9fe3ff', weight: 700 },
+              {
+                text: place.id === 'earth' ? `陽光走到這裡要 ${formatDuration(sunDistanceKm(b) / C.lightSpeedKmPerS)}` : `這裡只有 ${formatLength(radius * 2)} 大`,
+                size: 54,
+                color: '#bfe3ff',
+              },
+            ],
+        place.medalR,
+        tint
+      );
+      const floor = fit.trailFloor?.[Math.round(place.s / 0.3)] ?? floorY;
+      medal.group.position.set(place.x, floor + 0.007, place.z);
+      medal.group.rotation.y = Math.atan2(-place.dir[0], -place.dir[1]); // reads while walking on
+      group.add(medal.group);
+      animated.push((t) => (medal.ring.rotation.z = t * 0.12));
 
-      if (place.id === 'earth') {
-        const beyond = cfg.beyond.map((id) => {
-          const o = body[id];
-          const km = o.distanceLy ? o.distanceLy * C.lightYearKm : sunDistanceKm(o);
-          return { text: `${o.name}　${formatLength((km * 1000) / ratio)}`, size: 42, color: id === 'proxima' ? '#ffd28a' : '#e6eeff' };
-        });
-        const board = makeKiosk([{ text: cfg.beyondTitle, size: 52, color: '#ffffff', weight: 700 }, ...beyond], 0.42, { bottom: 0.9 });
-        board.position.set(0.42, 0, 0);
-        g.add(board);
+      const orb = new THREE.Group();
+      orb.position.set(place.x, place.y, place.z);
+      orb.rotation.y = Math.atan2(-place.dir[0], -place.dir[1]);
+      const r = isSun ? radius : radius * cfg.magnify;
+      const sphere = makeBody(b, r, { segments: 48 });
+      orb.add(sphere);
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeGlowTexture(tint), opacity: isSun ? 1 : 0.55, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+      const glowSize = isSun ? r * 2.5 : 0.23; // small enough not to be cut off by the ceiling
+      glow.scale.setScalar(glowSize);
+      orb.add(glow);
+      const shell = isSun ? r : 0.085;
+      if (!isSun) {
+        orb.add(new THREE.Mesh(new THREE.SphereGeometry(shell, 40, 24), MATERIALS.glass));
+        const hoop = new THREE.Mesh(new THREE.TorusGeometry(shell + 0.004, 0.003, 8, 64), MATERIALS.metal);
+        orb.add(hoop);
+        animated.push((t) => (hoop.rotation.y = t * 0.25));
       }
-      item(`walk-${place.id}`, g, { mode: 'line', axis: [Math.cos(place.face), Math.sin(place.face)], keepFromTrail: 0.3 });
-
-      // Floor marker at the exact scaled distance on the trail.
-      const marker = makeDecal([{ text: `${b.name}　${formatLength(meters)}`, size: 40, color: '#bfe3ff', weight: 700 }], 0.32, { bg: 'rgba(10,20,60,0.6)', radius: 18 });
-      marker.position.set(place.trail[0], floorY + 0.007, place.trail[1]);
-      const { d } = trail.at(place.s);
-      marker.rotation.z = Math.atan2(-d.x, -d.y);
-      group.add(marker);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.02, 0.024, 16), MATERIALS.metal);
+      cap.position.y = shell + 0.008;
+      orb.add(cap);
+      const tag = makeLabelSprite(isSun ? '太陽（真實比例）' : `${b.name}（放大 ${cfg.magnify} 倍）`, 0.08, { glow: '#1d3f80', color: isSun ? '#ffe3b0' : '#ffffff' });
+      tag.position.y = -shell - 0.045;
+      orb.add(tag);
+      item(`walk-${place.id}`, orb, { mode: 'hang', minBottom: isSun ? 1.95 : 2.0, minScale: 1, searchRadius: 0.4, cables: [[0, 0]] });
+      hangCables(orb, shell + 0.02);
+      animated.push((t) => {
+        sphere.rotation.y = t * (isSun ? 0.1 : 0.3);
+        glow.scale.setScalar(glowSize * (1 + 0.06 * Math.sin(t * 1.3 + place.s)));
+      });
     }
   }
 
-  // 7. Size lineup in the lobby: Sun + 8 planets on a display table, sizes to one scale.
+  let lineupHalf = null;
+  // 7. Size lineup inside the venue: Sun + 8 planets on a display table, sizes to one scale.
   {
     const cfg = content.sizeLineup;
     const place = layout.sizeLineup;
@@ -355,7 +350,7 @@ export function buildDecor(layout, content, bodies, fit = {}) {
     g.rotation.y = faceRotation(place.face);
 
     const planets = cfg.bodies.filter((id) => id !== 'sun').map((id) => body[id]);
-    const gap = 0.07;
+    const gap = 0.105;
     const widths = planets.map((p) => (p.ring ? p.ring.outerKm * 2 * k : p.diameterKm * k));
     const tableL = widths.reduce((s, w) => s + w + gap, gap);
     const T = cfg.tableHeightM;
@@ -412,10 +407,11 @@ export function buildDecor(layout, content, bodies, fit = {}) {
       g.add(s);
       const decal = makeDecal(
         [
-          { text: p.name, size: 46, color: '#ffffff', weight: 700 },
-          { text: formatLength(p.diameterKm * k), size: 36, color: '#9fe3ff' },
+          { text: p.name, size: 100, color: '#ffffff', weight: 700 },
+          { text: formatLength(p.diameterKm * k), size: 72, color: '#9fe3ff' },
         ],
-        Math.max(0.09, Math.min(0.14, w + gap * 0.8))
+        Math.max(0.1, Math.min(0.15, w + gap * 0.85)),
+        { width: 320, padding: 10, lineGap: 0.15, bg: 'rgba(8,14,38,0.92)', radius: 24 }
       );
       decal.position.set(x + w / 2, T + 0.001, D / 2 - 0.07);
       g.add(decal);
@@ -424,34 +420,55 @@ export function buildDecor(layout, content, bodies, fit = {}) {
 
     const sunDecal = makeDecal(
       [
-        { text: '太陽', size: 46, color: '#ffd28a', weight: 700 },
-        { text: formatLength(body.sun.diameterKm * k), size: 36, color: '#ffd28a' },
+        { text: '太陽', size: 100, color: '#ffd28a', weight: 700 },
+        { text: formatLength(body.sun.diameterKm * k), size: 80, color: '#ffd28a' },
       ],
-      0.14
+      0.4,
+      { width: 360, padding: 8, lineGap: 0.15 }
     );
-    sunDecal.position.set(x0 - xOff, 0.003, sunR + 0.2);
+    sunDecal.position.set(x0 - xOff, 0.006, sunR + 0.22);
     g.add(sunDecal);
 
-    // Header board behind the table.
+    // Two boards behind the table: this model's title, and how far the basketball-scale walk
+    // would go on beyond Earth. They hang above the Sun so nothing is covered.
+    const ratio = C.basketballScale.ratio;
+    const beyond = content.scaleWalk.beyond.map((id) => {
+      const km = body[id].distanceLy ? body[id].distanceLy * C.lightYearKm : sunDistanceKm(body[id]);
+      return `${body[id].name} ${formatLength((km * 1000) / ratio)}`;
+    });
+    const boardW = tableL + 2 * sunR;
+    const midX = (x0 - 2 * sunR - 0.1 + x0 + tableL) / 2;
     const header = makeFramedSign(
       [
-        { text: cfg.title, size: 64, color: '#ffffff', weight: 700 },
-        { text: `比例 ${formatRatio(cfg.ratio)}（1 mm = ${formatKm(cfg.ratio / 1e6)}）・${cfg.subtitle}`, size: 34, color: '#bfe3ff' },
+        { text: cfg.title, size: 70, color: '#ffffff', weight: 700 },
+        { text: `比例 ${formatRatio(cfg.ratio)}（1 mm＝${formatKm(cfg.ratio / 1e6)}）・${cfg.subtitle}`, size: 40, color: '#bfe3ff' },
       ],
-      Math.min(1.4, tableL + 2 * sunR),
-      { textOptions: { padding: 26 } }
+      boardW,
+      { textOptions: { padding: 22, width: 1280 } }
     );
-    header.position.set((x0 - 2 * sunR - 0.1 + x0 + tableL) / 2, 1.25, -D / 2 - 0.05);
-    g.add(header);
+    const far = makeFramedSign(
+      [
+        { text: `${content.scaleWalk.beyondTitle}（${formatRatio(ratio)}）`, size: 56, color: '#ffd28a', weight: 700 },
+        { text: beyond.slice(0, 3).join('　'), size: 50, color: '#e6eeff' },
+        { text: beyond.slice(3).join('　'), size: 50, color: '#e6eeff' },
+      ],
+      boardW,
+      { textOptions: { padding: 22, width: 1280 } }
+    );
+    header.position.set(midX, 1.42, -D / 2 - 0.05);
+    far.position.set(midX, 1.42 + header.userData.size.height + 0.04, -D / 2 - 0.05);
+    g.add(header, far);
+    const postH = far.position.y + far.userData.size.height * 0.5;
     for (const sx of [-0.4, 0.4]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.25, 10), MATERIALS.metal);
-      post.position.set(header.position.x + sx * header.userData.size.width, 0.625, header.position.z - 0.02);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, postH, 12), MATERIALS.metal);
+      post.position.set(midX + sx * boardW, postH / 2, header.position.z - 0.03);
       g.add(post);
     }
     const pool = makeLightPool(Math.max(0.9, (tableL + 2 * sunR) * 0.65));
     pool.position.x = header.position.x;
     g.add(pool);
-    item('size-lineup', g, { mode: 'floor' });
+    item('size-lineup', g, { mode: 'floor', searchRadius: 0.8 });
+    lineupHalf = [boardW / 2 + 0.15, D / 2 + 0.2];
   }
 
   // Cables for hanging items, up to the measured ceiling above each attachment point.
@@ -463,9 +480,16 @@ export function buildDecor(layout, content, bodies, fit = {}) {
     group.add(makeCables(pts, f.ceilY));
   }
 
+  const table = group.getObjectByName('decor-size-lineup');
   return {
     group,
     fitItems,
+    // True where the display table stands (walking and teleporting go around it).
+    blocks(x, z) {
+      const dx = x - table.position.x, dz = z - table.position.z;
+      const c = Math.cos(table.rotation.y), s = Math.sin(table.rotation.y);
+      return Math.abs(dx * c - dz * s) < lineupHalf[0] && Math.abs(dx * s + dz * c) < lineupHalf[1];
+    },
     update(t) {
       for (const fn of animated) fn(t);
     },

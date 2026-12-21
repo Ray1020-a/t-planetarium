@@ -32,14 +32,17 @@ await run(() => {
 await run(() => {
   const a = window.__app;
   a.startLog('V99');
-  a.viewBooth('jupiter', 1.3, -0.3);
-  a.faceTowards(...a.boothLook('jupiter'));
+  a.placeAt('jupiter');
   a.clickObject('plate-jupiter');
 });
 await frames();
 await page.screenshot({ path: `${OUT}/vr-01-intro-card.png` });
 await run(() => window.__app.clickIn('jupiter', 'measure'));
-await page.waitForTimeout(4000);
+// Walls really reach 10%, then the line and labels finish growing.
+await page.waitForFunction(() => window.__app.wallOpacity <= 0.101, null, { timeout: 60000 });
+await frames(4);
+const head = await run(() => window.__app.camera.getWorldPosition(new window.__app.THREE.Vector3()).toArray().map((v) => +v.toFixed(2)));
+console.log('✓ VR 測距：牆淡出完成，頭部位置', head.join(', '));
 await page.screenshot({ path: `${OUT}/vr-02-measure.png` });
 await run(() => {
   window.__app.setComfort(true);

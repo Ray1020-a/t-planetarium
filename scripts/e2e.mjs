@@ -48,6 +48,7 @@ async function until(page, pred, maxSec, step = 0.5) {
 async function mainFlow() {
   const page = await open(overview);
   await shot(page, '01-booths-overview');
+  console.log('場館總覽繪製量', JSON.stringify(await run(page, () => window.__app.renderStats())));
   await run(page, () => window.__app.startLog('D99'));
 
   await run(page, () => window.__app.viewBooth('jupiter', 1.3, -0.3));

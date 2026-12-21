@@ -45,6 +45,6 @@ export function createSpaceScene() {
   const sun = new THREE.DirectionalLight(0xfff2dd, 2.6);
   sun.position.set(1, 0.25, 0.3).multiplyScalar(100); // the Sun is far to the right
   scene.add(sun, sun.target);
-  scene.add(new THREE.AmbientLight(0x404a70, 0.6));
+  scene.add(new THREE.AmbientLight(0x5a668c, 1.5));
   return { scene, backdrop, sunDirection: sun.position.clone().normalize() };
 }

@@ -59,7 +59,7 @@ export function fitDecor({ root, decor, decorLayout }) {
         if (!f || Math.abs(f.y - floorY) > 0.05) continue; // must stand on floor, not on furniture
         d.y = f.y - floorY;
       }
-      if (spec.mode === 'hang' && bottomOf(d, sc) < floorY + (spec.minBottom ?? 2.0)) continue;
+      if (!standing && bottomOf(d, sc) < floorY + minBottom(spec)) continue;
       if (spec.mode === 'hang' || spec.mode === 'ceiling') {
         // Must still be in the room: the first surface above the visitor at the item's centre
         // has to be above the item (otherwise it slid into the void above a lower ceiling).
@@ -214,6 +214,9 @@ function worldBox(part, d, sc, o) {
   return part.box.clone().applyMatrix4(placed(part, d, sc, o));
 }
 
+// Free head height under anything overhead (ceiling pieces are flat: 1.95 m is enough).
+const minBottom = (spec) => spec.minBottom ?? (spec.mode === 'hang' ? 2.0 : 1.95);
+
 function makeCandidates(spec) {
   const out = [{ v: new THREE.Vector3(), s: 1 }];
   const rings = (rMax, step) => {
@@ -286,7 +289,7 @@ export function auditDecor({ root, decor, decorLayout }) {
       clipping,
       bottom: +bottom.toFixed(2),
       underCeiling: standing || (!!above && above.point.y >= top),
-      tooLow: spec.mode === 'hang' && bottom < (spec.minBottom ?? 2.0) - 0.005,
+      tooLow: !standing && bottom < minBottom(spec) - 0.005,
     };
   });
 }

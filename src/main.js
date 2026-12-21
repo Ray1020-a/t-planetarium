@@ -14,6 +14,8 @@ import { createFloorMap } from './scene/floorMap.js';
 import { applyPlanetariumLighting } from './scene/planetariumLighting.js';
 import { mergeStatic } from './scene/mergeStatic.js';
 import { buildDecor } from './scene/decor/buildDecor.js';
+import { applyExhibitEnvironment } from './scene/decor/fixtures.js';
+import { tween, popIn, updateTweens } from './ui/tween.js';
 import { buildBooths } from './booths/buildBooths.js';
 import { makeIntroCard } from './booths/introCard.js';
 import { createMeasureMode } from './modes/measure.js';
@@ -71,10 +73,10 @@ if (xrEmu) {
 }
 setupXR({ renderer, camera, eyeHeight });
 const debugPanel = createDebugPanel(renderer, () => activeScene);
-const schoolWalk = (x, z) => floorMap.isWalkable(x, z);
+const schoolWalk = (x, z) => floorMap.isWalkable(x, z) && !booths?.blocks(x, z) && !decor?.blocks(x, z);
 const desktop = createDesktopControls({ camera, rig, domElement: renderer.domElement, walkable: schoolWalk, speed: sceneConfig.walkSpeed });
 const interaction = createInteraction({ renderer, camera, rig, desktop, getScene: () => activeScene, crosshair: $('crosshair') });
-const schoolTeleport = { floorY, test: (p) => floorMap.isWalkable(p.x, p.z) };
+const schoolTeleport = { floorY, test: (p) => schoolWalk(p.x, p.z) };
 interaction.setTeleport(schoolTeleport);
 const comfort = createComfort(camera);
 const logger = createLogger();
@@ -126,9 +128,15 @@ function toast(text) {
 // Intro card, beside the booth and turned slightly toward the visitor. One at a time.
 function closeCard() {
   if (!card) return;
-  interaction.remove(card.panel.group);
-  card.panel.group.parent?.remove(card.panel.group);
-  card.panel.group.userData.dispose?.();
+  const g = card.panel.group;
+  interaction.remove(g);
+  card.stopPop();
+  tween(0.16, (e) => g.scale.setScalar(Math.max(1e-3, 1 - e)), {
+    done() {
+      g.parent?.remove(g);
+      g.userData.dispose?.();
+    },
+  });
   logger.end('card');
   card = null;
 }
@@ -140,22 +148,61 @@ function openCard(id) {
   const booth = booths.booths.get(id);
   const bg = booth.group;
   const side = booth.place.cardSide ?? -1;
-  panel.group.position.set(0.7 * side, 1.45, 0.3);
-  panel.group.rotation.y = -0.45 * side;
+  // Beside the model, turned to face someone standing at the booth's viewing distance.
+  // Top edge at a fixed height, so tall cards stay inside the view.
+  panel.group.position.set(0.78 * side, 1.84 - panel.height / 2, 0.1);
+  panel.group.rotation.y = -Math.atan2(0.78, sceneConfig.booths.viewDistance - 0.1) * side;
   bg.add(panel.group);
   interaction.add(panel.buttons.measure, () => startMeasure(id));
   interaction.add(panel.buttons.voyage, () => startVoyage(id));
   interaction.add(panel.buttons.close, closeCard);
-  card = { id, panel };
+  card = { id, panel, stopPop: popIn(panel.group) };
   logger.begin('card', bodyName(id), 'card');
 }
 
-function startMeasure(id) {
+// Moves the visitor (only ever while the view is black).
+function placeVisitor({ x, z, look }) {
+  rig.rotation.y = 0;
+  rig.position.set(x, floorY, z);
+  rig.updateMatrixWorld(true);
+  // VR: put the head there, not the centre of the play area (the visitor may have stepped away from it).
+  if (renderer.xr.isPresenting) interaction.teleportTo(new THREE.Vector3(x, floorY, z)), rig.updateMatrixWorld(true);
+  else camera.rotation.set(0, 0, 0);
+  faceTowards(look);
+}
+// The booths and decor would stand in front of the measure line.
+function showExhibits(v) {
+  booths.group.visible = v;
+  decor.group.visible = v;
+}
+async function startMeasure(id) {
   if (busy) return;
+  busy = true;
   closeCard();
   mode = 'measure';
   logger.begin('measure', bodyName(id), 'measure');
+  interaction.setEnabled(false);
+  await comfort.fadeOut(0.25);
+  showExhibits(false);
+  placeVisitor(measure.viewpoint());
   measure.start(id);
+  await comfort.fadeIn(0.35);
+  interaction.setEnabled(true);
+  busy = false;
+}
+async function endMeasure(id) {
+  if (busy) return;
+  busy = true;
+  logger.end('measure');
+  interaction.setEnabled(false);
+  await comfort.fadeOut(0.25);
+  showExhibits(true);
+  measure.end(); // the walls keep fading in while the view returns
+  placeVisitor(booths.viewpoint(id));
+  await comfort.fadeIn(0.35);
+  mode = 'school';
+  interaction.setEnabled(true);
+  busy = false;
 }
 
 // App time (seconds) drives every wait, so automated tests can step time by hand.
@@ -165,11 +212,20 @@ const wait = (sec) => new Promise((r) => waiters.push({ at: appTime + sec, r }))
 
 async function countdown() {
   for (let n = sceneConfig.voyage.countdownSeconds; n >= 1; n--) {
-    const s = makeLabelSprite(`啟航倒數 ${n}`, 0.22, { glow: '#ff9a3d', color: '#ffe3a3', size: 96 });
-    placeInFront(s, camera, 1.6, 0.1);
+    const s = new THREE.Group();
+    const num = makeLabelSprite(String(n), 0.6, { glow: '#ff9a3d', color: '#ffe3a3', size: 200 });
+    const cap = makeLabelSprite('啟航倒數', 0.16, { glow: '#7a3d00', color: '#ffe3a3' });
+    cap.position.y = 0.36;
+    s.add(num, cap);
+    for (const o of s.children) (o.material.depthTest = false), (o.renderOrder = 20);
+    placeInFront(s, camera, 1.8, 0);
     activeScene.add(s);
+    popIn(num, { sec: 0.3, from: 0.3 });
+    const stop = tween(0.25, (e) => (num.material.opacity = 1 - e), { delay: 0.72 });
     await wait(1);
+    stop();
     activeScene.remove(s);
+    for (const o of s.children) o.material.map.dispose(), o.material.dispose();
   }
 }
 
@@ -193,7 +249,8 @@ async function startVoyage(id) {
 
   if (comfortMode) {
     await comfort.fadeOut(0.5);
-    if (fromMeasure) await measure.end({ silent: true });
+    if (fromMeasure) await measure.end({ instant: true });
+    showExhibits(true);
     switchScene(space.scene);
     const pose = explore.enter(id, center);
     rig.rotation.y = 0;
@@ -204,7 +261,8 @@ async function startVoyage(id) {
     if (!fromMeasure) schoolFader.to(sceneConfig.measure.wallOpacity, 1.5);
     await countdown();
     await comfort.fadeOut(0.3);
-    if (fromMeasure) await measure.end({ silent: true });
+    if (fromMeasure) await measure.end({ instant: true });
+    showExhibits(true);
     switchScene(space.scene);
     if (!renderer.xr.isPresenting) camera.rotation.set(0, 0, 0);
     const pose = explore.enter(id, center);
@@ -242,12 +300,7 @@ async function returnHome(id) {
   await comfort.fadeOut(0.4);
   // Back in front of the booth we left from.
   switchScene(school);
-  rig.rotation.y = 0;
-  const vp = booths.viewpoint(id);
-  rig.position.set(vp.x, floorY, vp.z);
-  if (!renderer.xr.isPresenting) camera.rotation.set(0, 0, 0);
-  rig.updateMatrixWorld(true);
-  faceTowards(vp.look);
+  placeVisitor(booths.viewpoint(id));
   interaction.setTeleport(schoolTeleport);
   desktop.setWalkable(schoolWalk);
   await comfort.fadeIn(0.5);
@@ -328,6 +381,7 @@ function tick(dt) {
   for (let k = waiters.length - 1; k >= 0; k--) if (waiters[k].at <= appTime) waiters.splice(k, 1)[0].r();
   const t = params.has('t') ? Number(params.get('t')) : appTime;
   if (mode === 'school' || mode === 'explore') desktop.update(dt);
+  updateTweens(dt);
   comfort.update(dt);
   schoolFader?.update(dt);
   decor?.update(t);
@@ -377,6 +431,7 @@ try {
   const lit = applyPlanetariumLighting({ root, scene: school, renderer, floorMap, venueRoom: sceneConfig.venueRoom, cfg: { ...sceneConfig.lighting, gridAngle: layout.gridAngle } });
   await fontsReady;
   const fit = fitMode ? {} : decorFit;
+  applyExhibitEnvironment(renderer);
   decor = buildDecor(decorLayout, decorContent, bodies, fit);
   school.add(decor.group);
   booths = buildBooths({
@@ -407,10 +462,7 @@ try {
     interaction,
     schoolFader,
     onVoyage: startVoyage,
-    onEnd: () => {
-      logger.end('measure');
-      mode = 'school';
-    },
+    onEnd: endMeasure,
   });
   voyage = createVoyageMode({ space, camera, rig, bodies, cfg: sceneConfig.voyage, comfort });
   explore = createExploreMode({
@@ -427,6 +479,19 @@ try {
 
   $('loading').textContent = '載入天體貼圖中…';
   await texturesReady();
+  // Upload textures and compile shaders now, so the first look around and the first wall
+  // fade don't stutter.
+  if (!keepNodes) {
+    const seen = new Set();
+    school.traverse((o) => {
+      for (const m of [o.material].flat()) if (m) for (const v of Object.values(m)) if (v?.isTexture && v.image && !seen.has(v)) seen.add(v), renderer.initTexture(v);
+    });
+    schoolFader.set(sceneConfig.measure.wallOpacity);
+    renderer.compile(school, camera);
+    schoolFader.set(1);
+    renderer.compile(school, camera);
+    renderer.compile(space.scene, camera);
+  }
   console.info(
     `隱藏 ${hidden.hidden} 個節點；移除 ${lit.removed} 盞內建燈、保留協作坊內 ${lit.kept} 盞；` +
       (merged ? `靜態合併 ${merged.before} → ${merged.after} 個 mesh` : '保留原始節點（工具模式）')
@@ -479,6 +544,11 @@ try {
         const f = booths.booths.get(id).place.face + side;
         rig.position.set(b.x + Math.cos(f) * dist, floorY, b.z + Math.sin(f) * dist);
         camera.lookAt(vp.look);
+      },
+      renderStats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, points: renderer.info.render.points }),
+      placeAt: (id) => placeVisitor(booths.viewpoint(id)),
+      get wallOpacity() {
+        return schoolFader.value;
       },
       setComfort: (v) => (comfortMode = v),
       faceTowards: (x, y, z) => faceTowards(new THREE.Vector3(x, y, z)),

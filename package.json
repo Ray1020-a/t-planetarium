@@ -17,7 +17,8 @@
     "dev:https": "vite --host --mode https",
     "plan-booths": "node scripts/plan-booths.mjs",
     "e2e": "node scripts/e2e.mjs",
-    "shoot-vr": "node scripts/shoot-vr.mjs"
+    "shoot-vr": "node scripts/shoot-vr.mjs",
+    "shoot-explore": "node scripts/shoot-explore.mjs"
   },
   "dependencies": {
     "three": "^0.169.0",

@@ -54,7 +54,7 @@ export function makePanel({ width = 0.9, blocks = [], buttons = [], accent = '#7
     laid.push({ ...b, size, lines, lh, y, h });
     y += h + (b.gap ?? size * 0.45);
   }
-  const btnH = 78;
+  const btnH = 92;
   const btnGap = 18;
   if (buttons.length) y += 10;
   const btnY = y;
@@ -99,12 +99,12 @@ export function makePanel({ width = 0.9, blocks = [], buttons = [], accent = '#7
     g.lineWidth = 3;
     roundRect(g, x + 1.5, btnY + 1.5, bw - 3, btnH - 3, 17);
     g.stroke();
-    g.font = `700 ${btn.size || 34}px ${FONT_FAMILY}`;
+    g.font = `700 ${btn.size || 42}px ${FONT_FAMILY}`;
     g.fillStyle = btn.primary ? '#06122e' : '#ffffff';
     g.textAlign = 'center';
     let label = btn.label;
     const maxW = bw - 16;
-    if (g.measureText(label).width > maxW) g.font = `700 ${Math.floor(((btn.size || 34) * maxW) / g.measureText(label).width)}px ${FONT_FAMILY}`;
+    if (g.measureText(label).width > maxW) g.font = `700 ${Math.floor(((btn.size || 42) * maxW) / g.measureText(label).width)}px ${FONT_FAMILY}`;
     g.fillText(label, x + bw / 2, btnY + btnH / 2);
 
     // Hit plane in metres, slightly in front of the panel surface.
@@ -112,13 +112,15 @@ export function makePanel({ width = 0.9, blocks = [], buttons = [], accent = '#7
     hit.position.set((x + bw / 2 - W / 2) / PX_PER_M, -(btnY + btnH / 2 - H / 2) / PX_PER_M, 0.004);
     hit.userData.buttonId = btn.id;
     hit.name = `button-${btn.id}`;
+    hit.renderOrder = 3;
+    hit.userData.onHover = (on) => (hit.material = on ? HOVER_MATERIAL : HIT_MATERIAL);
     group.add(hit);
     hits[btn.id] = hit;
   });
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   const face = new THREE.Mesh(
     new THREE.PlaneGeometry(W / PX_PER_M, H / PX_PER_M),
     new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false, side: THREE.DoubleSide })
@@ -138,6 +140,7 @@ export function makePanel({ width = 0.9, blocks = [], buttons = [], accent = '#7
 
 // Invisible but raycastable.
 const HIT_MATERIAL = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+const HOVER_MATERIAL = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.28, depthWrite: false, toneMapped: false });
 
 function roundRect(g, x, y, w, h, r) {
   g.beginPath();
@@ -160,5 +163,5 @@ export function placeInFront(obj, camera, distance = 1.3, dy = -0.2) {
   dir.normalize();
   obj.position.copy(pos).addScaledVector(dir, distance);
   obj.position.y = pos.y + dy;
-  obj.lookAt(pos.x, obj.position.y, pos.z);
+  obj.lookAt(pos); // tilted to face the eyes, so low panels stay readable
 }

@@ -22,12 +22,24 @@ export function applyPlanetariumLighting({ root, scene, renderer, floorMap, venu
       light.parent.remove(light);
     }
   }
-  for (const light of venueLights) {
+  // Spread the kept lights evenly over the room (the model's first ones share one side,
+  // which burnt out half the room and left the other half black).
+  const g = cfg.gridAngle ?? 0;
+  venueLights.forEach((light, k) => {
     light.color.set(cfg.venueLightColor);
     light.intensity = cfg.venueLightIntensity;
-  }
+    light.distance = 9;
+    const [a, b, y] = cfg.venueLightSpots[k];
+    scene.attach(light);
+    light.position.set(a * Math.cos(g) - b * Math.sin(g), y, a * Math.sin(g) + b * Math.cos(g));
+  });
 
   scene.add(new THREE.HemisphereLight(cfg.hemiSky, cfg.hemiGround, cfg.hemiIntensity));
+  // One soft directional light gives walls and shelves some shape; a hemisphere light alone
+  // paints every vertical face the same flat blue.
+  const moon = new THREE.DirectionalLight(cfg.moonColor, cfg.moonIntensity);
+  moon.position.set(-3, 5, 2);
+  scene.add(moon);
   scene.background = new THREE.Color(cfg.background);
   renderer.toneMappingExposure = cfg.exposure;
 
@@ -40,10 +52,16 @@ export function applyPlanetariumLighting({ root, scene, renderer, floorMap, venu
   skyTex.wrapS = THREE.RepeatWrapping; // the panorama wraps horizontally…
   skyTex.wrapT = THREE.MirroredRepeatWrapping; // …but not vertically
   const nightMat = new THREE.MeshBasicMaterial({ map: skyTex, color: cfg.nightSkyTint, side: THREE.DoubleSide });
+  // The model's ceiling edges lie exactly in the plane of some walls: let the wall win,
+  // or the two flicker through each other as a dotted pattern.
+  Object.assign(nightMat, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 8 });
+  const windowMat = nightMat.clone();
+  windowMat.color.set(cfg.windowSkyTint);
   root.updateMatrixWorld(true);
   root.traverse((o) => {
     if (!o.isMesh) return;
-    if (nightSky.has(o.name)) {
+    const isWindow = o.name.startsWith(cfg.windowSkyPrefix);
+    if (isWindow || nightSky.has(o.name)) {
       // Geometry is baked into world space; reset the node transform to match.
       o.geometry = withPlanarUV(o.geometry, o.matrixWorld, cfg.nightSkyTileM, cfg.gridAngle ?? 0);
       // (the hierarchy is flat: these nodes sit directly under the identity scene root)
@@ -52,7 +70,7 @@ export function applyPlanetariumLighting({ root, scene, renderer, floorMap, venu
       o.scale.set(1, 1, 1);
       o.updateMatrixWorld(true);
       if (o.parent !== root) console.warn('夜空天花板節點不在場景根層，位置可能偏移', o.name);
-      o.material = nightMat;
+      o.material = isWindow ? windowMat : nightMat;
     }
     if (cfg.fixtureMeshes.includes(o.name)) {
       o.material = o.material.clone();

@@ -1,22 +1,33 @@
 import * as THREE from 'three';
 import { bodyTexture } from '../scene/decor/fixtures.js';
+import { makeStarSurface, plutoTexture } from './surfaces.js';
 import { makeStarMaterial, makeStarGeometry, makeGlowTexture, mulberry32 } from '../scene/decor/starPoints.js';
 
 // 3D model of a body at display radius R (metres), for booths (R≈0.2) and the explore
 // view (R≈3). Special forms per the spec: asteroid belt around Ceres, comet with a tail
 // pointing away from the Sun, Kuiper ring, Oort shell, Voyager 1 probe, particle galaxies.
-// Returns { object, update(t), sunDir: Vector3 (comets: set from outside) }.
+// Returns { object, update(t), setSunDirection(dir), surface, surfaceR, frame }:
+//  surface – the rotating part that lat/lon hotspots stick to (radius surfaceR)
+//  frame   – the tilted, non-rotating frame for hotspots given as positions
+export function latLonToVec(lat, lon, r) {
+  // Matches SphereGeometry's UVs for maps centred on longitude 0 (east = +lon).
+  const a = THREE.MathUtils.degToRad(lat), o = THREE.MathUtils.degToRad(lon);
+  return new THREE.Vector3(Math.cos(a) * Math.cos(o), Math.sin(a), -Math.cos(a) * Math.sin(o)).multiplyScalar(r);
+}
 export function makeBodyModel(body, R, { lit = false } = {}) {
   const form = body.form || 'sphere';
   const root = new THREE.Group();
   root.name = `model-${body.id}`;
   const updates = [];
-  const api = { object: root, update: (t) => updates.forEach((f) => f(t)), setSunDirection: () => {} };
+  const small = R < 1; // booth-size models: fewer particles, or they pile up into a white blob
+  const api = { object: root, surface: root, surfaceR: R, frame: root, update: (t) => updates.forEach((f) => f(t)), setSunDirection: () => {} };
 
   if (form === 'sphere' || form === 'star') {
     const isStar = form === 'star';
-    const map = body.texture ? bodyTexture(body.texture) : null;
-    const mat = isStar
+    const map = body.texture ? bodyTexture(body.texture) : body.illustration === 'pluto' ? plutoTexture() : null;
+    const mat = isStar && !map
+      ? makeStarSurface(body.color)
+      : isStar
       ? new THREE.MeshBasicMaterial({ map, color: map ? 0xffffff : body.color, toneMapped: false })
       : lit
         ? new THREE.MeshStandardMaterial({ map, color: map ? 0xffffff : body.color, roughness: 0.95, emissiveMap: map, emissive: map ? 0x222222 : 0x000000 })
@@ -25,6 +36,8 @@ export function makeBodyModel(body, R, { lit = false } = {}) {
     const sphere = new THREE.Mesh(new THREE.SphereGeometry(R, R > 1 ? 96 : 40, R > 1 ? 64 : 24), mat);
     const spin = new THREE.Group();
     spin.add(sphere);
+    api.surface = sphere;
+    api.frame = spin;
     if (body.tilt) spin.rotation.z = THREE.MathUtils.degToRad(body.tilt);
     if (body.ring) {
       const k = R / (body.diameterKm / 2);
@@ -38,7 +51,10 @@ export function makeBodyModel(body, R, { lit = false } = {}) {
       spin.rotation.set(0.42, 0, 0.3);
     }
     root.add(spin);
-    updates.push((t) => (sphere.rotation.y = t * (isStar ? 0.05 : 0.25)));
+    updates.push((t) => {
+      sphere.rotation.y = t * (isStar ? 0.05 : 0.25);
+      if (mat.uniforms) mat.uniforms.uTime.value = t;
+    });
     if (isStar) {
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeGlowTexture(body.color || '#ffd28a'), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
       glow.scale.setScalar(R * 4.2);
@@ -50,7 +66,9 @@ export function makeBodyModel(body, R, { lit = false } = {}) {
     displace(ceres.geometry, 0.04, 3);
     root.add(ceres);
     const spot = new THREE.Mesh(new THREE.SphereGeometry(R * 0.035, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }));
-    spot.position.set(R * 0.2, R * 0.12, R * 0.26);
+    spot.position.copy(latLonToVec(20, -120, R * 0.345));
+    api.surface = ceres;
+    api.surfaceR = R * 0.35;
     ceres.add(spot); // Occator's bright spots
     const n = 420;
     const rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(R * 0.035, 0), new THREE.MeshStandardMaterial({ color: 0x9b958e, roughness: 1, emissive: 0x1c1a18 }), n);
@@ -84,7 +102,7 @@ export function makeBodyModel(body, R, { lit = false } = {}) {
     const tail = new THREE.Group();
     const rand = mulberry32(9);
     const dust = [];
-    for (let k = 0; k < 1800; k++) {
+    for (let k = 0; k < (small ? 900 : 2600); k++) {
       const d = Math.pow(rand(), 0.7) * R * 5;
       const spread = 0.06 * R + d * 0.22;
       const curve = d * d * 0.03 / R; // dust tail curves slightly
@@ -102,7 +120,7 @@ export function makeBodyModel(body, R, { lit = false } = {}) {
     // Kuiper belt: a thick ring of icy bodies, the Sun and Neptune's orbit inside.
     const pts = [];
     const rand = mulberry32(11);
-    for (let k = 0; k < 2600; k++) {
+    for (let k = 0; k < (small ? 900 : 4200); k++) {
       const a = rand() * Math.PI * 2;
       const r = R * (0.55 + Math.pow(rand(), 1.3) * 0.45); // 30–55 AU → 0.55–1.0 R
       pts.push({ position: [Math.cos(a) * r, (rand() - 0.5) * R * 0.12, Math.sin(a) * r], color: [0.7, 0.8, 1], size: 0.0035 * (R / 0.2) + rand() * 0.004 * (R / 0.2), phase: rand() });
@@ -115,12 +133,13 @@ export function makeBodyModel(body, R, { lit = false } = {}) {
     pluto.position.set(R * 0.66, 0, R * 0.12);
     ring.add(pluto);
     root.rotation.x = 0.35;
+    api.frame = ring;
     updates.push((t) => (ring.rotation.y = t * 0.03));
   } else if (form === 'shell') {
     // Oort cloud: a spherical shell of comets around a tiny solar system.
     const pts = [];
     const rand = mulberry32(13);
-    for (let k = 0; k < 3200; k++) {
+    for (let k = 0; k < (small ? 800 : 4200); k++) {
       const u = rand() * 2 - 1;
       const a = rand() * Math.PI * 2;
       const r = R * (0.75 + rand() * 0.25);
@@ -133,8 +152,13 @@ export function makeBodyModel(body, R, { lit = false } = {}) {
     root.add(orbitLine(R * 0.06, 0xa9c4ff)); // Kuiper belt, tiny at this scale
     updates.push((t) => (shell.rotation.y = t * 0.02));
   } else if (form === 'probe') {
-    root.add(makeVoyager(R));
-    updates.push((t) => (root.children[0].rotation.y = Math.sin(t * 0.3) * 0.5));
+    // Dish tipped toward the viewer, slowly turning about its own axis.
+    const probe = makeVoyager(R);
+    const tip = new THREE.Group();
+    tip.rotation.set(0.75, 0, -0.25);
+    tip.add(probe);
+    root.add(tip);
+    updates.push((t) => (probe.rotation.y = -0.9 + Math.sin(t * 0.3) * 0.45));
   } else if (form === 'core' || form === 'galaxy') {
     const style = form === 'core' ? 'barred' : body.galaxyStyle;
     const g = makeGalaxy(R, style, body.color);
@@ -143,7 +167,8 @@ export function makeBodyModel(body, R, { lit = false } = {}) {
       const bh = new THREE.Mesh(new THREE.SphereGeometry(R * 0.03, 16, 12), new THREE.MeshBasicMaterial({ color: 0x000000 }));
       root.add(bh);
     }
-    root.rotation.x = style === 'spiral' ? 0.9 : 0.45;
+    root.rotation.x = style === 'spiral' ? 0.9 : 0.6;
+    api.frame = g;
     updates.push((t) => (g.rotation.y = -t * 0.04));
   }
   return api;
@@ -167,11 +192,15 @@ function orbitLine(r, color) {
 export function makeGalaxy(R, style = 'spiral', color = '#d7e1ff') {
   const rand = mulberry32(style.length * 17);
   const stars = [];
-  const n = R > 1 ? 14000 : 4500;
+  const small = R < 1;
+  const n = small ? 2200 : 22000;
+  const gauss = () => rand() + rand() + rand() + rand() - 2; // ~normal, sd ≈ 0.58
+  const WARM = new THREE.Color(1.0, 0.82, 0.56), WHITE = new THREE.Color(0.95, 0.93, 0.95), BLUE = new THREE.Color(0.5, 0.68, 1.0), PINK = new THREE.Color(1.0, 0.45, 0.6);
   const sz = R / 0.2;
   const tint = new THREE.Color(color);
   for (let k = 0; k < n; k++) {
     let x, y, z, core;
+    let dim = 1; // dense bars would otherwise add up to solid white
     if (style === 'irregular') {
       const bar = rand() < 0.4;
       const r = Math.pow(rand(), 0.8) * R * (bar ? 0.6 : 1);
@@ -180,6 +209,7 @@ export function makeGalaxy(R, style = 'spiral', color = '#d7e1ff') {
       z = bar ? (rand() - 0.5) * R * 0.22 : Math.sin(a) * r * 0.75;
       y = (rand() - 0.5) * R * 0.08;
       core = bar ? 0.6 : 1 - r / R;
+      if (bar) dim = 0.3;
     } else {
       const arms = style === 'barred' ? 2 : 2;
       const r = Math.pow(rand(), 0.75) * R;
@@ -189,16 +219,25 @@ export function makeGalaxy(R, style = 'spiral', color = '#d7e1ff') {
         x = (rand() - 0.5) * barLen * 2;
         z = (rand() - 0.5) * barLen * 0.35;
         core = 0.85;
+        dim = 0.45;
       } else {
-        const theta = (arm / arms) * Math.PI * 2 + (r / R) * Math.PI * 2.4 + (rand() - 0.5) * (0.45 + (1 - r / R) * 0.6);
-        x = Math.cos(theta) * (r + barLen * 0.6);
-        z = Math.sin(theta) * (r + barLen * 0.6);
+        // Two loose logarithmic arms over a smooth disc (40% of stars), so the arms fade
+        // into each other the way real spirals do.
+        const disc = rand() < 0.4;
+        const wind = Math.log(r / R + 0.12) * 2.6;
+        const theta = disc ? rand() * Math.PI * 2 : (arm / arms) * Math.PI * 2 + wind + gauss() * 0.6;
+        const rr = barLen * 0.5 + r * (1 - (barLen * 0.5) / R);
+        x = Math.cos(theta) * rr;
+        z = Math.sin(theta) * rr;
         core = 1 - r / R;
       }
       y = (rand() - 0.5) * R * (0.02 + core * 0.08);
     }
-    const c = new THREE.Color().setHSL(0.6 - core * 0.5, 0.6, 0.5 + core * 0.35).lerp(tint, 0.25);
-    stars.push({ position: [x, y, z], color: [c.r, c.g, c.b], size: (0.0035 + rand() * 0.006 + core * 0.005) * sz, phase: -1 });
+    const c = core > 0.5 ? WHITE.clone().lerp(WARM, (core - 0.5) * 2) : BLUE.clone().lerp(WHITE, core * 2);
+    c.lerp(tint, 0.15);
+    if (core < 0.7 && rand() < 0.04) c.copy(PINK); // star-forming regions
+    c.multiplyScalar((small ? 0.7 - core * 0.45 : 0.5 - core * 0.36) * dim); // the crowded centre would otherwise burn out
+    stars.push({ position: [x, y, z], color: [c.r, c.g, c.b], size: (0.0035 + rand() * 0.006 + core * 0.005) * sz * (small ? 1 : 0.7), phase: -1 });
   }
   const g = new THREE.Group();
   g.add(new THREE.Points(makeStarGeometry(stars), makeStarMaterial({ twinkle: false })));
@@ -229,6 +268,35 @@ function makeVoyager(R) {
   record.position.set(0.91 * s, 0.45 * s, 0);
   record.name = 'golden-record';
   g.add(record);
+  // Feed horn on three struts above the dish; anchors let hotspots stick to real parts.
+  const feed = new THREE.Mesh(new THREE.CylinderGeometry(0.16 * s, 0.24 * s, 0.3 * s, 16), dark);
+  feed.position.y = 2.1 * s;
+  g.add(feed);
+  for (let k = 0; k < 3; k++) {
+    const a = (k / 3) * Math.PI * 2;
+    const p0 = new THREE.Vector3(Math.cos(a) * 1.4 * s, 1.25 * s, Math.sin(a) * 1.4 * s), p1 = new THREE.Vector3(0, 2.05 * s, 0);
+    const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.025 * s, 0.025 * s, p0.distanceTo(p1), 6), white);
+    strut.position.lerpVectors(p0, p1, 0.5);
+    strut.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p1.clone().sub(p0).normalize());
+    g.add(strut);
+  }
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.4 * s, 0.7 * s, 0.24 * s, 10), dark);
+  neck.position.y = 0.77 * s; // ends just under the dish surface
+  g.add(neck);
+  // Rim and panel rings, so the dish reads as a bowl.
+  const r0 = 1.85 / Math.sin(0.55);
+  for (const [r, w] of [[1.85, 0.03], [1.25, 0.01], [0.62, 0.012]]) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(r * s, w * s, 8, 64), dark);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = (0.9 + r0 - Math.sqrt(r0 * r0 - r * r)) * s;
+    g.add(ring);
+  }
+  for (const [name, x, y, z] of [['anchor-dish', 0, 2.35, 0], ['anchor-record', 1.0, 0.45, 0], ['anchor-boom', Math.cos(2.4) * 3.2, 0.45, Math.sin(2.4) * 3.2]]) {
+    const o = new THREE.Object3D();
+    o.name = name;
+    o.position.set(x * s, y * s, z * s);
+    g.add(o);
+  }
   const boom = (len, angle, mat = dark, r = 0.03) => {
     const b = new THREE.Mesh(new THREE.CylinderGeometry(r * s, r * s, len * s, 6), mat);
     b.rotation.z = Math.PI / 2;
