@@ -19,18 +19,23 @@ renderer.setPixelRatio(1);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setClearColor(0x1a1a22, 1);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0;
+renderer.toneMappingExposure = parseFloat(params.get('exposure') || '0.25');
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 app.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.add(new THREE.AmbientLight(0xffffff, 0.6));
-const dir = new THREE.DirectionalLight(0xffffff, 0.9);
-dir.position.set(10, 20, 10);
-scene.add(dir);
-const dir2 = new THREE.DirectionalLight(0xffffff, 0.35);
-dir2.position.set(-10, 10, -10);
-scene.add(dir2);
+// The GLB embeds its own 74 KHR_lights_punctual point lights (physically-based,
+// candela units), which GLTFLoader instantiates natively. Adding extra ambient /
+// directional lights on top of that double- and triple-exposes the scene, since
+// most materials use a plain white [1,1,1,1] base color. Only a very small
+// ambient fill is added so unlit corners (outside every light's 7 m range)
+// aren't pure black; the model's own lights do the real work.
+scene.add(new THREE.AmbientLight(0xffffff, 0.12));
+if (view === 'top') {
+  // The top-down floor plan sits 50 m above the model, far outside every embedded
+  // point light's 7 m range. It's a diagram, not a photoreal shot, so light it flatly.
+  scene.add(new THREE.AmbientLight(0xffffff, 1.6));
+}
 
 let camera;
 
