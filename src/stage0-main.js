@@ -4,6 +4,7 @@ import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import sceneConfig from './config/scene.json';
 import { applyHiddenNodes } from './scene/hiddenNodes.js';
+import { sampleLayout } from './tools/layoutSampler.js';
 
 const hud = document.getElementById('hud');
 const app = document.getElementById('app');
@@ -129,6 +130,15 @@ loader.load(
       size: [+r.size.x.toFixed(2), +r.size.y.toFixed(2), +r.size.z.toFixed(2)],
       center: [+r.center.x.toFixed(2), +r.center.y.toFixed(2), +r.center.z.toFixed(2)],
     }));
+
+    if (view === 'layout') {
+      applyHiddenNodes(root, sceneConfig.hiddenNodes);
+      const t0 = performance.now();
+      window.__layout = sampleLayout(root, ROOM_PREFIXES);
+      log(`LAYOUT: ${window.__layout.points.length} points in ${(performance.now() - t0).toFixed(0)} ms`);
+      window.__ready = true;
+      return;
+    }
 
     if (view === 'top') {
       const maxDim = Math.max(overallSize.x, overallSize.z);

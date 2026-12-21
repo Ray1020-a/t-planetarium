@@ -8,7 +8,10 @@
     "build": "vite build",
     "preview": "vite preview --host",
     "analyze": "node scripts/analyze-model.mjs",
-    "shoot": "node scripts/shoot-classrooms.mjs"
+    "shoot": "node scripts/shoot-classrooms.mjs",
+    "plan-layout": "node scripts/plan-layout.mjs",
+    "plan-decor": "node scripts/plan-decor.mjs",
+    "shoot-app": "node scripts/shoot-app.mjs"
   },
   "dependencies": {
     "three": "^0.169.0"
