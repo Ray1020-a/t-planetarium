@@ -1,0 +1,24 @@
+{
+  "name": "t-planetarium",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --host",
+    "analyze": "node scripts/analyze-model.mjs",
+    "shoot": "node scripts/shoot-classrooms.mjs"
+  },
+  "dependencies": {
+    "three": "^0.169.0"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "meshoptimizer": "^1.3.0",
+    "playwright": "^1.48.0",
+    "vite": "^5.4.0"
+  }
+}

@@ -1,0 +1,200 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+
+const hud = document.getElementById('hud');
+const app = document.getElementById('app');
+
+const params = new URLSearchParams(location.search);
+const view = params.get('view') || 'top';
+const roomName = params.get('room') || '';
+
+function log(msg) {
+  hud.textContent = msg;
+}
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setClearColor(0x1a1a22, 1);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+app.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+const dir = new THREE.DirectionalLight(0xffffff, 0.9);
+dir.position.set(10, 20, 10);
+scene.add(dir);
+const dir2 = new THREE.DirectionalLight(0xffffff, 0.35);
+dir2.position.set(-10, 10, -10);
+scene.add(dir2);
+
+let camera;
+
+function makeLabel(text) {
+  const div = document.createElement('div');
+  div.className = 'room-label';
+  div.textContent = text;
+  app.appendChild(div);
+  return div;
+}
+
+function project(vec3, cam) {
+  const p = vec3.clone().project(cam);
+  return {
+    x: (p.x * 0.5 + 0.5) * window.innerWidth,
+    y: (-p.y * 0.5 + 0.5) * window.innerHeight,
+    visible: p.z < 1,
+  };
+}
+
+const draco = new DRACOLoader();
+draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.6/');
+
+const loader = new GLTFLoader();
+loader.setDRACOLoader(draco);
+loader.setMeshoptDecoder(MeshoptDecoder);
+
+log('讀取模型中...');
+
+loader.load(
+  '/local-assets/tschool.glb',
+  (gltf) => {
+    const root = gltf.scene;
+    scene.add(root);
+
+    // GLTFLoader strips "/" from node names (PropertyBinding.sanitizeNodeName,
+    // reserved for animation track paths), so "小舞台/floor" arrives as
+    // "小舞台floor". Group by known room-name prefixes instead of splitting on "/".
+    const ROOM_PREFIXES = ['小舞台', '自主教室', '走廊', '協坊', '公民素養坊', '茶水間'];
+    const rooms = new Map();
+    root.children.forEach((child) => {
+      const roomKey = ROOM_PREFIXES.find((p) => child.name.startsWith(p));
+      if (!roomKey) return;
+      if (!rooms.has(roomKey)) rooms.set(roomKey, []);
+      rooms.get(roomKey).push(child);
+    });
+
+    const roomBoxes = [];
+    for (const [key, nodes] of rooms.entries()) {
+      const box = new THREE.Box3();
+      nodes.forEach((n) => box.expandByObject(n));
+      roomBoxes.push({ key, nodes, box, center: box.getCenter(new THREE.Vector3()), size: box.getSize(new THREE.Vector3()) });
+    }
+    // Order rooms by center.z ascending (front/stage side -> back), assign letters.
+    roomBoxes.sort((a, b) => a.center.z - b.center.z);
+    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    roomBoxes.forEach((r, i) => (r.letter = letters[i] || `R${i}`));
+
+    const overall = new THREE.Box3().setFromObject(root);
+    const overallCenter = overall.getCenter(new THREE.Vector3());
+    const overallSize = overall.getSize(new THREE.Vector3());
+
+    window.__roomReport = roomBoxes.map((r) => ({
+      letter: r.letter,
+      name: r.key,
+      size: [+r.size.x.toFixed(2), +r.size.y.toFixed(2), +r.size.z.toFixed(2)],
+      center: [+r.center.x.toFixed(2), +r.center.y.toFixed(2), +r.center.z.toFixed(2)],
+    }));
+
+    if (view === 'top') {
+      const maxDim = Math.max(overallSize.x, overallSize.z);
+      const aspect = window.innerWidth / window.innerHeight;
+      const halfH = (maxDim / 2) * 1.15;
+      const halfW = halfH * aspect;
+      camera = new THREE.OrthographicCamera(-halfW, halfW, halfH, -halfH, 0.1, 200);
+      camera.position.set(overallCenter.x, overall.max.y + 50, overallCenter.z);
+      camera.lookAt(overallCenter.x, 0, overallCenter.z);
+      camera.up.set(0, 0, -1);
+      camera.updateProjectionMatrix();
+
+      renderer.render(scene, camera);
+
+      roomBoxes.forEach((r) => {
+        const label = makeLabel(`${r.letter}：${r.key}`);
+        const p = project(new THREE.Vector3(r.center.x, overall.max.y, r.center.z), camera);
+        label.style.left = `${p.x}px`;
+        label.style.top = `${p.y}px`;
+      });
+
+      log(
+        `TOP VIEW\n` +
+          roomBoxes
+            .map((r) => `${r.letter} ${r.key}  size(m)=${r.size.x.toFixed(1)}x${r.size.z.toFixed(1)}  h=${r.size.y.toFixed(1)}`)
+            .join('\n')
+      );
+    } else if (view === 'room') {
+      const target = roomBoxes.find((r) => r.key === roomName) || roomBoxes[0];
+      const s = target.size;
+      const box = target.box;
+      const floorY = box.min.y;
+
+      // Rooms can be non-convex (L-shaped), so the bbox center may fall outside the
+      // actual footprint. Sample a grid of downward raycasts against the room's own
+      // meshes and keep only points that hit near floor level -- i.e. points that are
+      // actually inside the room, not over a void or a neighboring room's wall.
+      const raycaster = new THREE.Raycaster();
+      const gridN = 10;
+      const validPoints = [];
+      for (let i = 0; i < gridN; i++) {
+        for (let j = 0; j < gridN; j++) {
+          const x = box.min.x + (box.max.x - box.min.x) * ((i + 0.5) / gridN);
+          const z = box.min.z + (box.max.z - box.min.z) * ((j + 0.5) / gridN);
+          raycaster.set(new THREE.Vector3(x, floorY + s.y * 0.95, z), new THREE.Vector3(0, -1, 0));
+          const hits = raycaster.intersectObjects(target.nodes, true);
+          if (hits.length && Math.abs(hits[0].point.y - floorY) < s.y * 0.15) {
+            validPoints.push(new THREE.Vector3(x, floorY, z));
+          }
+        }
+      }
+
+      camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 200);
+
+      if (validPoints.length) {
+        const trueCenter = validPoints
+          .reduce((acc, p) => acc.add(p), new THREE.Vector3())
+          .divideScalar(validPoints.length);
+        // Look toward whichever sampled valid point lies farthest from the true
+        // center, to frame the room's longest visible sightline.
+        let farPoint = validPoints[0];
+        let farDist = -1;
+        for (const p of validPoints) {
+          const d = p.distanceTo(trueCenter);
+          if (d > farDist) {
+            farDist = d;
+            farPoint = p;
+          }
+        }
+        const eyeY = floorY + 1.6;
+        camera.position.set(trueCenter.x, eyeY, trueCenter.z);
+        camera.lookAt(farPoint.x, eyeY - 0.2, farPoint.z);
+      } else {
+        // Fallback: no valid interior point found, use bbox center at eye height.
+        const c = target.center;
+        camera.position.set(c.x, floorY + 1.6, c.z);
+        camera.lookAt(c.x + s.x * 0.3, floorY + 1.3, c.z + s.z * 0.3);
+      }
+
+      camera.updateProjectionMatrix();
+      renderer.render(scene, camera);
+      log(
+        `ROOM VIEW: ${target.key}  size(m)=${s.x.toFixed(1)}x${s.z.toFixed(1)}x${s.y.toFixed(
+          1
+        )}  valid=${validPoints.length}/${gridN * gridN}`
+      );
+    }
+
+    window.__ready = true;
+  },
+  (xhr) => {
+    if (xhr.total) log(`讀取模型中... ${((xhr.loaded / xhr.total) * 100).toFixed(0)}%`);
+  },
+  (err) => {
+    log('載入失敗: ' + err.message);
+    window.__ready = true;
+    window.__error = String(err && err.message || err);
+  }
+);
