@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { sanitizeNodeName } from './hiddenNodes.js';
+import { loadTexture } from './textures.js';
 
 // Planetarium-style lighting. The GLB ships 74 point lights; that many per-pixel
 // lights is far too heavy for Quest at 72 fps, and their warm office light is the
@@ -30,14 +31,29 @@ export function applyPlanetariumLighting({ root, scene, renderer, floorMap, venu
   scene.background = new THREE.Color(cfg.background);
   renderer.toneMappingExposure = cfg.exposure;
 
-  // Ceilings outside the venue become a flat night sky (unlit) so the star field
-  // and constellations read clearly. Their exported normals point up, which made
-  // the hemisphere light paint them bright blue.
+  // Ceilings outside the venue become a night sky: unlit (their exported normals
+  // point up, which made the hemisphere light paint them bright blue) and covered
+  // with the Milky Way (Solar System Scope, CC BY 4.0) through world-space UVs,
+  // since the model's ceilings carry no texture coordinates.
   const nightSky = new Set(cfg.nightSkyMeshes.map(sanitizeNodeName));
-  const nightMat = new THREE.MeshBasicMaterial({ color: cfg.nightSkyColor, side: THREE.DoubleSide });
+  const skyTex = loadTexture(`${import.meta.env.BASE_URL}${cfg.nightSkyTexture}`);
+  skyTex.wrapS = THREE.RepeatWrapping; // the panorama wraps horizontally…
+  skyTex.wrapT = THREE.MirroredRepeatWrapping; // …but not vertically
+  const nightMat = new THREE.MeshBasicMaterial({ map: skyTex, color: cfg.nightSkyTint, side: THREE.DoubleSide });
+  root.updateMatrixWorld(true);
   root.traverse((o) => {
     if (!o.isMesh) return;
-    if (nightSky.has(o.name)) o.material = nightMat;
+    if (nightSky.has(o.name)) {
+      // Geometry is baked into world space; reset the node transform to match.
+      o.geometry = withPlanarUV(o.geometry, o.matrixWorld, cfg.nightSkyTileM, cfg.gridAngle ?? 0);
+      // (the hierarchy is flat: these nodes sit directly under the identity scene root)
+      o.position.set(0, 0, 0);
+      o.quaternion.identity();
+      o.scale.set(1, 1, 1);
+      o.updateMatrixWorld(true);
+      if (o.parent !== root) console.warn('夜空天花板節點不在場景根層，位置可能偏移', o.name);
+      o.material = nightMat;
+    }
     if (cfg.fixtureMeshes.includes(o.name)) {
       o.material = o.material.clone();
       o.material.emissive.set(cfg.fixtureGlow);
@@ -47,4 +63,31 @@ export function applyPlanetariumLighting({ root, scene, renderer, floorMap, venu
   });
 
   return { removed: lights.length - venueLights.length, kept: venueLights.length };
+}
+
+// Copy of `geometry` with world-space UVs aligned to the building grid: undersides use a
+// top-down projection; vertical faces (soffit sides) a side projection, chosen per
+// triangle (the model shares vertices between faces, so vertex normals can't tell).
+function withPlanarUV(geometry, matrixWorld, tile, angle) {
+  const geo = (geometry.index ? geometry.toNonIndexed() : geometry.clone()).applyMatrix4(matrixWorld);
+  geo.deleteAttribute('normal');
+  const pos = geo.attributes.position;
+  const uv = new Float32Array(pos.count * 2);
+  const c = Math.cos(angle), s = Math.sin(angle);
+  const p = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const n = new THREE.Vector3();
+  for (let t = 0; t < pos.count; t += 3) {
+    for (let k = 0; k < 3; k++) p[k].fromBufferAttribute(pos, t + k);
+    n.subVectors(p[2], p[1]).cross(p[0].clone().sub(p[1])).normalize();
+    const vertical = Math.abs(n.y) < 0.5;
+    const facesA = Math.abs(n.x * c + n.z * s) > 0.7;
+    for (let k = 0; k < 3; k++) {
+      const a = p[k].x * c + p[k].z * s;
+      const b = -p[k].x * s + p[k].z * c;
+      uv[2 * (t + k)] = (vertical ? (facesA ? b : a) : a) / (tile * 2);
+      uv[2 * (t + k) + 1] = (vertical ? p[k].y : b) / tile;
+    }
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return geo;
 }

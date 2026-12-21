@@ -57,5 +57,52 @@ export function sampleLayout(root, roomPrefixes, { step = 0.75 } = {}) {
   const floorHits = points.filter((p) => p.room).map((p) => p.topY).sort((a, b) => a - b);
   const measuredFloorY = floorHits[floorHits.length >> 1];
 
-  return { step, floorY: measuredFloorY, bbox: { min: box.min.toArray(), max: box.max.toArray() }, points, lights };
+  return {
+    step,
+    floorY: measuredFloorY,
+    gridAngle: measureGridAngle(meshes),
+    bbox: { min: box.min.toArray(), max: box.max.toArray() },
+    points,
+    lights,
+  };
+}
+
+// The building is not aligned with the model axes. Returns the dominant wall
+// direction in radians (folded into [-PI/4, PI/4)), from an area-weighted
+// histogram of the horizontal normals of large vertical triangles.
+export function measureGridAngle(meshes) {
+  const bins = new Float64Array(360); // quarter-degree bins over 0..90°
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
+  for (const o of meshes) {
+    const pos = o.geometry.attributes.position;
+    const idx = o.geometry.index;
+    const tris = (idx ? idx.count : pos.count) / 3;
+    for (let t = 0; t < tris; t++) {
+      const i = (k) => (idx ? idx.getX(3 * t + k) : 3 * t + k);
+      a.fromBufferAttribute(pos, i(0)).applyMatrix4(o.matrixWorld);
+      b.fromBufferAttribute(pos, i(1)).applyMatrix4(o.matrixWorld);
+      c.fromBufferAttribute(pos, i(2)).applyMatrix4(o.matrixWorld);
+      n.subVectors(c, b).cross(a.sub(b));
+      const area = n.length() / 2;
+      if (area < 0.05) continue;
+      n.normalize();
+      if (Math.abs(n.y) > 0.1) continue;
+      const deg = ((Math.atan2(n.z, n.x) * 180) / Math.PI + 360) % 90;
+      bins[Math.floor(deg * 4) % 360] += area;
+    }
+  }
+  // Circular mean over the 90° period around the peak.
+  let peak = 0;
+  for (let k = 1; k < 360; k++) if (bins[k] > bins[peak]) peak = k;
+  let sx = 0, sy = 0;
+  for (let k = peak - 12; k <= peak + 12; k++) {
+    const w = bins[(k + 360) % 360];
+    const ang = ((k + 0.5) / 4) * (Math.PI / 45); // 90° period → full circle
+    sx += w * Math.cos(ang);
+    sy += w * Math.sin(ang);
+  }
+  let deg = (Math.atan2(sy, sx) * 45) / Math.PI; // back to degrees in the 90° period
+  if (deg >= 45) deg -= 90;
+  if (deg < -45) deg += 90;
+  return +((deg * Math.PI) / 180).toFixed(4);
 }

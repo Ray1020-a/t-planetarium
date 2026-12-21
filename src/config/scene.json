@@ -12,10 +12,14 @@
     "venueMaxLights": 6,
     "venueLightColor": "#e2eaff",
     "venueLightIntensity": 7,
-    "fixtureMeshes": ["lamp_glow"],
-    "fixtureGlow": "#5b8cff",
-    "fixtureGlowIntensity": 0.7,
-    "nightSkyColor": "#0a0e26",
+    "fixtureMeshes": [
+      "lamp_glow"
+    ],
+    "fixtureGlow": "#3f6fe0",
+    "fixtureGlowIntensity": 0.4,
+    "nightSkyTexture": "textures/solarsystemscope/2k_stars_milky_way.jpg",
+    "nightSkyTint": "#34407a",
+    "nightSkyTileM": 9,
     "nightSkyMeshes": [
       "ceiling0",
       "ceiling1",

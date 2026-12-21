@@ -5,7 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>VR 校園天文館</title>
     <style>
-      html, body { margin: 0; height: 100%; overflow: hidden; background: #04050d; font-family: "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
+      /* Noto Sans TC (SIL OFL 1.1), subset by scripts/build-font.mjs; license: /fonts/OFL.txt */
+      @font-face {
+        font-family: "Planetarium Noto Sans TC";
+        src: url("/fonts/NotoSansTC-planetarium.woff2") format("woff2");
+        font-weight: 100 900;
+        font-display: block;
+      }
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #04050d; font-family: "Planetarium Noto Sans TC", sans-serif; }
       #app canvas { display: block; }
       #loading {
         position: fixed; inset: 0; display: grid; place-items: center;

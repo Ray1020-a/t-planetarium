@@ -21,6 +21,29 @@ const VIEWS = {
   'venue-door': ['1.3,0.25,18.4', '1.99,0.55,22.0'],
   'venue-inside': ['3.2,0.25,22.6', '10.0,-0.25,30.0'],
 };
+// Close-ups of the scale exhibits, computed from their actual (fitted) placement.
+const layout = JSON.parse(fs.readFileSync('src/config/decor-layout.json', 'utf-8'));
+const fit = JSON.parse(fs.readFileSync('src/config/decor-fit.json', 'utf-8'));
+const eye = layout.floorY + 1.6;
+function closeUp(id, place, dist, lookH, side = 0) {
+  const off = fit.items?.[id]?.offset || [0, 0, 0];
+  const x = place.x + off[0], z = place.z + off[2];
+  const fx = Math.cos(place.face), fz = Math.sin(place.face);
+  const cx = x + fx * dist - fz * side, cz = z + fz * dist + fx * side;
+  return [`${cx.toFixed(2)},${eye.toFixed(2)},${cz.toFixed(2)}`, `${x.toFixed(2)},${(layout.floorY + lookH).toFixed(2)},${z.toFixed(2)}`];
+}
+for (const w of layout.scaleWalk) VIEWS[`walk-${w.id}`] = closeUp(`walk-${w.id}`, w, w.id === 'earth' ? 1.0 : 0.85, w.id === 'sun' ? 1.0 : 1.15, w.id === 'earth' ? 0.3 : 0);
+VIEWS['size-lineup'] = closeUp('size-lineup', layout.sizeLineup, 1.9, 0.95);
+{
+  // Earth: from the trail a little before it, looking at the pedestal.
+  const e = layout.scaleWalk.find((w) => w.id === 'earth');
+  const off = fit.items?.['walk-earth']?.offset || [0, 0, 0];
+  VIEWS['walk-earth'] = [`${(e.trail[0] - 0.2).toFixed(2)},${eye.toFixed(2)},${(e.trail[1] - 1.1).toFixed(2)}`, `${(e.x + off[0]).toFixed(2)},${(layout.floorY + 1.1).toFixed(2)},${(e.z + off[2]).toFixed(2)}`];
+  // Galaxy: standing under its bay, looking up at it.
+  const g = layout.galaxy;
+  const go = fit.items?.galaxy?.offset || [0, 0, 0];
+  VIEWS['galaxy'] = [`${(g.x + go[0] + 0.3).toFixed(2)},${eye.toFixed(2)},${(g.z + go[2] + 2.0).toFixed(2)}`, `${(g.x + go[0]).toFixed(2)},${(g.y + go[1]).toFixed(2)},${(g.z + go[2]).toFixed(2)}`];
+}
 const names = only ? only.split(',') : Object.keys(VIEWS);
 
 const browser = await chromium.launch();

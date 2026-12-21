@@ -11,10 +11,13 @@
     "shoot": "node scripts/shoot-classrooms.mjs",
     "plan-layout": "node scripts/plan-layout.mjs",
     "plan-decor": "node scripts/plan-decor.mjs",
-    "shoot-app": "node scripts/shoot-app.mjs"
+    "shoot-app": "node scripts/shoot-app.mjs",
+    "build-font": "node scripts/build-font.mjs",
+    "fit-decor": "node scripts/fit-decor.mjs"
   },
   "dependencies": {
-    "three": "^0.169.0"
+    "three": "^0.169.0",
+    "three-mesh-bvh": "^0.10.1"
   },
   "devDependencies": {
     "@gltf-transform/core": "^4.5.1",
@@ -22,6 +25,7 @@
     "@gltf-transform/functions": "^4.5.1",
     "meshoptimizer": "^1.3.0",
     "playwright": "^1.48.0",
+    "subset-font": "^2.10.0",
     "vite": "^5.4.0"
   }
 }

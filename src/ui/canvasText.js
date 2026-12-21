@@ -1,6 +1,19 @@
 import * as THREE from 'three';
 
-export const FONT_FAMILY = '"Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif';
+// Open-source font (Noto Sans TC, SIL OFL 1.1), subset to the characters the app uses by
+// scripts/build-font.mjs and declared with @font-face in index.html. Every canvas label
+// uses it, so desktop and Quest render identical text regardless of installed fonts.
+export const FONT_NAME = 'Planetarium Noto Sans TC';
+export const FONT_FAMILY = `"${FONT_NAME}", sans-serif`;
+
+// Canvas text does not wait for web fonts: load both weights before drawing any label.
+export async function loadFonts() {
+  try {
+    await Promise.all([500, 700].map((w) => document.fonts.load(`${w} 48px "${FONT_NAME}"`, '天文館')));
+  } catch (err) {
+    console.warn('字型載入失敗，改用系統字型', err);
+  }
+}
 
 // Renders lines of text into a CanvasTexture. `lines`: [{ text, size, color, weight }].
 // Returns { texture, aspect } where aspect = width / height of the canvas.
@@ -30,6 +43,9 @@ export function makeTextTexture(lines, { width = 1024, padding = 48, lineGap = 0
   const x = align === 'center' ? width / 2 : padding;
   lines.forEach((l, k) => {
     g.font = `${l.weight || 500} ${l.size}px ${FONT_FAMILY}`;
+    const avail = width - padding * 2;
+    const measured = g.measureText(l.text).width;
+    if (measured > avail) g.font = `${l.weight || 500} ${Math.floor((l.size * avail) / measured)}px ${FONT_FAMILY}`;
     g.fillStyle = l.color || '#ffffff';
     if (l.glow) {
       g.shadowColor = l.glow;

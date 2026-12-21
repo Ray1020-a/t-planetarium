@@ -3,6 +3,10 @@ import sceneConfig from './config/scene.json';
 import layout from './config/layout.json';
 import decorLayout from './config/decor-layout.json';
 import decorContent from './data/decor.json';
+import bodies from './data/bodies.json';
+import decorFit from './config/decor-fit.json';
+import { loadFonts } from './ui/canvasText.js';
+import { texturesReady } from './scene/textures.js';
 import { loadSchool } from './scene/loadSchool.js';
 import { applyHiddenNodes } from './scene/hiddenNodes.js';
 import { createFloorMap } from './scene/floorMap.js';
@@ -13,7 +17,8 @@ import { createDebugPanel } from './ui/debugPanel.js';
 import { setupXR } from './xr/setupXR.js';
 
 const params = new URLSearchParams(location.search);
-const shotMode = params.has('shot'); // headless screenshots: no overlays
+const shotMode = params.has('shot') || params.has('fit'); // headless screenshots / fit pass: no overlays
+const fitMode = params.has('fit'); // offline: measure decor against the model (scripts/fit-decor.mjs)
 const loadingEl = document.getElementById('loading');
 const overlayEl = document.getElementById('start-overlay');
 if (shotMode) document.body.classList.add('shot');
@@ -66,6 +71,7 @@ renderer.setAnimationLoop(() => {
 });
 
 try {
+  const fontsReady = loadFonts();
   const root = await loadSchool(sceneConfig.model, (f) => (loadingEl.textContent = `載入校園模型中… ${Math.round(f * 100)}%`));
   scene.add(root);
   const hidden = applyHiddenNodes(root, sceneConfig.hiddenNodes);
@@ -75,10 +81,21 @@ try {
     renderer,
     floorMap,
     venueRoom: sceneConfig.venueRoom,
-    cfg: sceneConfig.lighting,
+    cfg: { ...sceneConfig.lighting, gridAngle: layout.gridAngle },
   });
-  decor = buildDecor(decorLayout, decorContent);
+  await fontsReady;
+  decor = buildDecor(decorLayout, decorContent, bodies, fitMode ? {} : decorFit);
   scene.add(decor.group);
+  if (fitMode) {
+    const { fitDecor } = await import('./tools/fitDecor.js');
+    window.__fit = fitDecor({ root, decor, decorLayout });
+  }
+  if (params.has('audit')) {
+    const { auditDecor } = await import('./tools/fitDecor.js');
+    window.__audit = auditDecor({ root, decor, decorLayout });
+  }
+  loadingEl.textContent = '載入天體貼圖中…';
+  await texturesReady();
   console.info(`隱藏 ${hidden.hidden} 個節點；移除 ${lit.removed} 盞內建燈、保留協作坊內 ${lit.kept} 盞`);
   loadingEl.style.display = 'none';
 
@@ -90,7 +107,14 @@ try {
     camera.lookAt(lx, ly, lz);
   }
   if (shotMode) window.__app = { THREE, scene, camera, root };
-  requestAnimationFrame(() => requestAnimationFrame(() => (window.__ready = true)));
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      // Screenshots: freeze after the frame is drawn so the capture doesn't wait on a
+      // busy render loop (headless Chromium renders WebGL in software, ~1 s per frame).
+      if (shotMode) renderer.setAnimationLoop(null);
+      window.__ready = true;
+    })
+  );
 } catch (err) {
   loadingEl.textContent = `模型載入失敗：${err.message}（請確認 ${sceneConfig.model} 存在，見 README）`;
   window.__error = String(err.message || err);

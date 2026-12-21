@@ -2,3 +2,5 @@
 node_modules/
 dist/
 .DS_Store
+# 開源字型原始檔（12 MB），只提交子集化後的 public/fonts/
+local-assets/fonts/*.ttf

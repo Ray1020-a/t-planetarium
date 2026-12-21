@@ -110,6 +110,12 @@ const starCells = points
   .filter((p) => p.zone !== VENUE && p.ceilY != null && p.ceilY - floorY > 2.2)
   .map((p) => [p.x, p.z, p.ceilY]);
 
+// The building grid is rotated (layout.gridAngle, measured from wall normals).
+// Every installation is aligned to it: angles snap to gridAngle + k·90°.
+const GRID = layout.gridAngle ?? 0;
+const snap = (angle) => GRID + Math.round((angle - GRID) / (Math.PI / 2)) * (Math.PI / 2);
+const r3 = (v) => +v.toFixed(3);
+
 // Principal axis of a set of points (for aligning constellations with the room).
 function principalAngle(pts) {
   const mx = pts.reduce((s, p) => s + p.x, 0) / pts.length;
@@ -129,7 +135,7 @@ const byRoom = {};
 for (const c of decor.constellations) (byRoom[c.room] ||= []).push(c);
 for (const [room, list] of Object.entries(byRoom)) {
   const cells = free.filter((p) => p.room === room && p.ceilY != null && p.ceilY - floorY > 2.25);
-  const angle = principalAngle(cells);
+  const angle = snap(principalAngle(cells));
   const ax = [Math.cos(angle), Math.sin(angle)];
   const proj = (p) => p.x * ax[0] + p.z * ax[1];
   const sorted = [...cells].sort((a, b) => proj(a) - proj(b));
@@ -141,56 +147,81 @@ for (const [room, list] of Object.entries(byRoom)) {
     const along = Math.max(...part.map(proj)) - Math.min(...part.map(proj));
     const xs = c.stars.map((s) => s[0]);
     const span = Math.max(...xs) - Math.min(...xs) || 1;
-    const scale = Math.min(2.4, Math.max(1.0, along * 0.7)) / span;
-    const y = ceilAt(anchor.x, anchor.z, 1.2) - 0.06;
-    constellations.push({ id: c.id, x: anchor.x, z: anchor.z, y: +y.toFixed(2), angle: +angle.toFixed(3), scale: +scale.toFixed(3) });
+    const scale = Math.min(1.8, Math.max(1.0, along * 0.6)) / span;
+    const y = ceilAt(anchor.x, anchor.z, 1.2) - 0.08;
+    constellations.push({ id: c.id, x: anchor.x, z: anchor.z, y: r3(y), angle: r3(angle), scale: r3(scale) });
   });
 }
 
-// Planet mobile: hang above the path inside the corridor, evenly spaced, only where there is head room.
-const corridorS = [];
-for (let s = 1.5; s < pathLength - 1.5; s += 0.25) {
-  const p = at(s);
-  const cell = nearest(p, points);
-  const ceil = ceilAt(p.x, p.z, 0.4);
-  if (cell.zone === '走廊' && ceil != null && ceil - floorY >= 2.3) corridorS.push(s);
-}
-const mobile = [];
-if (corridorS.length) {
-  const [s0, s1] = [corridorS[0], corridorS[corridorS.length - 1]];
-  decor.planetMobile.forEach((planet, n) => {
-    const target = s0 + ((s1 - s0) * (n + 0.5)) / decor.planetMobile.length;
-    const s = corridorS.reduce((b, v) => (Math.abs(v - target) < Math.abs(b - target) ? v : b), corridorS[0]);
-    const p = at(s);
-    const ceil = ceilAt(p.x, p.z, 0.4);
-    const y = Math.max(floorY + 2.05 + planet.radius, ceil - 0.2 - planet.radius);
-    mobile.push({ name: planet.name, x: +p.x.toFixed(2), z: +p.z.toFixed(2), y: +y.toFixed(2), ceilY: ceil });
-  });
-}
-
-// Galaxy installation: the most open free spot in the arrival lobby (小舞台).
 const clearance = (p) => {
   let best = Infinity;
   for (const q of points) if (!q.room) best = Math.min(best, dist(p, q));
   return best;
 };
+const distToPath = (p) => Math.min(...path.map(([x, z]) => Math.hypot(p.x - x, p.z - z)));
+const sideFree = (x, z) => {
+  const p = nearest({ x, z }, points);
+  return !!p.room && dist(p, { x, z }) < step;
+};
+
+// --- True-scale walk (籃球比例): real distances measured along the trail. ---
+const bodies = JSON.parse(fs.readFileSync('src/data/bodies.json', 'utf-8'));
+const byId = Object.fromEntries(bodies.bodies.map((b) => [b.id, b]));
+const ratio = bodies.constants.basketballScale.ratio;
+const SUN_S = 0.6; // the Sun stands a little way along the trail, beside it
+const scaleWalk = [];
+for (const id of decor.scaleWalk.bodies) {
+  const meters = (byId[id].distanceFromSunMkm * 1e9) / ratio; // Mkm → m, then scale
+  const s = SUN_S + meters;
+  if (s > pathLength) throw new Error(`${id} 的比例距離 ${meters.toFixed(1)} m 超過星軌長度 ${pathLength.toFixed(1)} m`);
+  const p = at(s);
+  const normal = [-p.dir[1], p.dir[0]];
+  // Stand on whichever side of the trail has free floor (prefer the left).
+  const off = decor.scaleWalk.sideOffsetM;
+  let side = 1;
+  if (!sideFree(p.x + normal[0] * off, p.z + normal[1] * off)) side = -1;
+  const x = p.x + normal[0] * off * side;
+  const z = p.z + normal[1] * off * side;
+  // Plaque faces the trail, snapped to the building grid.
+  const face = snap(Math.atan2(p.z - z, p.x - x));
+  scaleWalk.push({ id, s: r3(s), meters: r3(meters), x: r3(x), z: r3(z), trail: [r3(p.x), r3(p.z)], face: r3(face) });
+}
+
+// --- Size lineup: the most open lobby spot that is well off the trail. ---
 const lobby = free.filter((p) => p.room === '小舞台' && p.ceilY != null);
-const galaxySpot = lobby.reduce((b, p) => (clearance(p) > clearance(b) ? p : b), lobby[0]);
+const lineupCands = lobby.filter((p) => distToPath(p) >= 1.8 && clearance(p) >= 1.4);
+const lineSpot = lineupCands.reduce((b, p) => (clearance(p) > clearance(b) ? p : b), lineupCands[0]);
+const nearPath = path.reduce((b, q) => (Math.hypot(q[0] - lineSpot.x, q[1] - lineSpot.z) < Math.hypot(b[0] - lineSpot.x, b[1] - lineSpot.z) ? q : b), path[0]);
+// Long axis perpendicular to the line of sight from the trail, so the whole row is visible from it.
+const look = Math.atan2(lineSpot.z - nearPath[1], lineSpot.x - nearPath[0]);
+const sizeLineup = { x: lineSpot.x, z: lineSpot.z, axis: r3(snap(look + Math.PI / 2)), face: r3(snap(look + Math.PI)) };
+
+// --- Galaxy: under the highest ceiling bay of the lobby (well above head height). ---
+const galaxyCands = lobby.filter((p) => p.ceilY - floorY >= 2.6);
+const galaxySpot = galaxyCands.reduce((b, p) => (clearance(p) > clearance(b) ? p : b), galaxyCands[0]);
+const gCeil = ceilAt(galaxySpot.x, galaxySpot.z, 0.5);
 const galaxy = {
   x: galaxySpot.x,
   z: galaxySpot.z,
-  y: +Math.min(floorY + 2.25, ceilAt(galaxySpot.x, galaxySpot.z, 1.0) - 0.2).toFixed(2),
-  radius: +Math.min(0.95, clearance(galaxySpot) * 0.9).toFixed(2),
+  y: r3(gCeil - 0.32),
+  radius: r3(Math.min(0.8, clearance(galaxySpot) * 0.9)),
 };
 
-// Welcome panel: a little way along the path, set off to the side, facing the arrival point.
+// Welcome kiosk: a little way along the path, set off to the side, facing the arrival point (snapped).
 const w = at(Math.min(2.6, pathLength * 0.3));
-const side = [-w.dir[1], w.dir[0]];
-const welcome = { x: +(w.x + side[0] * 0.9).toFixed(2), z: +(w.z + side[1] * 0.9).toFixed(2), y: floorY + 1.55, lookAt: [start.x, start.z] };
+let wSide = [-w.dir[1], w.dir[0]];
+if (!sideFree(w.x + wSide[0] * 0.9, w.z + wSide[1] * 0.9)) wSide = [-wSide[0], -wSide[1]];
+const wx = w.x + wSide[0] * 0.9, wz = w.z + wSide[1] * 0.9;
+const welcome = { x: r3(wx), z: r3(wz), face: r3(snap(Math.atan2(start.z - wz, start.x - wx))) };
 
-// Venue entrance marker.
+// Venue entrance marker; the sign hangs over the doorway facing the approach (snapped).
 const beforeEntrance = cellPath[Math.max(0, cellPath.length - 3)];
-const venueEntrance = { x: entrance.x, z: entrance.z, from: [beforeEntrance.x, beforeEntrance.z] };
+const venueEntrance = {
+  x: entrance.x,
+  z: entrance.z,
+  from: [beforeEntrance.x, beforeEntrance.z],
+  face: r3(snap(Math.atan2(beforeEntrance.z - entrance.z, beforeEntrance.x - entrance.x))),
+};
 
 const out = {
   generatedBy: 'scripts/plan-decor.mjs',
@@ -201,8 +232,10 @@ const out = {
   pathLength: +pathLength.toFixed(2),
   venueEntrance,
   starCells,
+  gridAngle: GRID,
   constellations,
-  mobile,
+  scaleWalk,
+  sizeLineup,
   galaxy,
   welcome,
 };
@@ -214,9 +247,10 @@ const markers = [
   { x: galaxy.x, z: galaxy.z, color: '#ff0', label: '星系' },
   { x: welcome.x, z: welcome.z, color: '#0ff', label: '歡迎牌' },
   ...constellations.map((c) => ({ x: c.x, z: c.z, color: '#f0f', label: c.id })),
-  ...mobile.map((m) => ({ x: m.x, z: m.z, color: '#fa0', label: m.name })),
+  ...scaleWalk.map((m) => ({ x: m.x, z: m.z, color: '#fa0', label: m.id })),
+  { x: sizeLineup.x, z: sizeLineup.z, color: '#f80', label: '大小比例' },
   ...path.filter((_, k) => k % 3 === 0).map(([x, z]) => ({ x, z, color: '#fff' })),
 ];
 fs.writeFileSync(process.env.MARKERS_OUT || 'screenshots/decor-markers.json', JSON.stringify(markers), 'utf-8');
 console.log(`path ${pathLength.toFixed(1)} m, ${cellPath.length} cells; entrance (${entrance.x}, ${entrance.z})`);
-console.log(`star cells ${starCells.length}, constellations ${constellations.length}, mobile ${mobile.length}, galaxy r=${galaxy.radius} at y=${galaxy.y}`);
+console.log(`star cells ${starCells.length}, constellations ${constellations.length}, scale walk ${scaleWalk.map((m) => m.id + "@" + m.s).join(" ")}, galaxy r=${galaxy.radius} at y=${galaxy.y}`);

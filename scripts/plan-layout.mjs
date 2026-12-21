@@ -20,5 +20,5 @@ const byRoom = {};
 for (const p of layout.points) byRoom[p.room ?? '(occupied)'] = (byRoom[p.room ?? '(occupied)'] || 0) + 1;
 console.log(status);
 console.log('free floor points per room:', byRoom);
-console.log('embedded lights:', layout.lights.length);
+console.log('embedded lights:', layout.lights.length, ' grid angle (deg):', ((layout.gridAngle * 180) / Math.PI).toFixed(2));
 console.log('wrote', OUT);

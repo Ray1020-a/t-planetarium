@@ -1,0 +1,36 @@
+{
+  "note": "天體資料唯一來源。數字依使用者規格表（NASA NSSDC 等來源），程式不寫死數字。Stage 2 會補齊 22 個攤位天體的其餘欄位與資料。",
+  "constants": {
+    "lightSpeedKmPerS": 299792.458,
+    "auKm": 149600000,
+    "lightYearKm": 9460000000000,
+    "basketballScale": {
+      "name": "籃球比例",
+      "sunDiameterM": 0.24,
+      "ratio": 5800000000,
+      "note": "太陽直徑 24 cm，約 1:58 億（地球 2.2 mm、距 26 m；海王星距 778 m）"
+    }
+  },
+  "sources": {
+    "nssdc": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/index.html",
+    "sun": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/ves.html",
+    "lightYear": "https://spaceplace.nasa.gov/light-year"
+  },
+  "bodies": [
+    { "id": "sun", "name": "太陽", "type": "恆星", "diameterKm": 1392000, "distanceFromSunMkm": 0, "texture": "2k_sun.jpg", "source": "sun" },
+    { "id": "mercury", "name": "水星", "type": "類地行星", "diameterKm": 4879, "distanceFromSunMkm": 57.9, "texture": "2k_mercury.jpg", "source": "nssdc" },
+    { "id": "venus", "name": "金星", "type": "類地行星", "diameterKm": 12104, "distanceFromSunMkm": 108.2, "texture": "2k_venus_atmosphere.jpg", "source": "nssdc" },
+    { "id": "earth", "name": "地球", "type": "類地行星", "diameterKm": 12756, "distanceFromSunMkm": 149.6, "texture": "2k_earth_daymap.jpg", "source": "nssdc" },
+    { "id": "mars", "name": "火星", "type": "類地行星", "diameterKm": 6792, "distanceFromSunMkm": 228.0, "texture": "2k_mars.jpg", "source": "nssdc" },
+    { "id": "jupiter", "name": "木星", "type": "類木行星", "diameterKm": 142984, "distanceFromSunMkm": 778.5, "texture": "2k_jupiter.jpg", "source": "nssdc" },
+    {
+      "id": "saturn", "name": "土星", "type": "類木行星", "diameterKm": 120536, "distanceFromSunMkm": 1432.0, "texture": "2k_saturn.jpg", "source": "nssdc",
+      "ring": { "innerKm": 74658, "outerKm": 136775, "texture": "2k_saturn_ring_alpha.png", "source": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/satringfact.html" }
+    },
+    { "id": "uranus", "name": "天王星", "type": "類木行星", "diameterKm": 51118, "distanceFromSunMkm": 2867.0, "texture": "2k_uranus.jpg", "source": "nssdc" },
+    { "id": "neptune", "name": "海王星", "type": "類木行星", "diameterKm": 49528, "distanceFromSunMkm": 4515.0, "texture": "2k_neptune.jpg", "source": "nssdc" },
+    { "id": "pluto", "name": "冥王星", "type": "矮行星", "diameterKm": 2376, "distanceFromSunMkm": 5906.4, "source": "nssdc" },
+    { "id": "moon", "name": "月球", "type": "衛星", "diameterKm": 3475, "distanceFromEarthKm": 384400, "texture": "2k_moon.jpg", "source": "nssdc" },
+    { "id": "proxima", "name": "比鄰星", "type": "恆星", "distanceLy": 4.3, "source": "lightYear" }
+  ]
+}
