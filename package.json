@@ -29,7 +29,8 @@
     "plan-walk": "node scripts/plan-walk.mjs",
     "live-test": "node scripts/live-test.mjs",
     "build-docs": "node scripts/build-docs.mjs",
-    "check-sources": "node scripts/check-sources.mjs"
+    "check-sources": "node scripts/check-sources.mjs",
+    "shoot-showcase": "node scripts/shoot-showcase.mjs"
   },
   "dependencies": {
     "three": "^0.169.0",
