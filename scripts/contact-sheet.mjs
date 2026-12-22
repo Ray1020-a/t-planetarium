@@ -1,4 +1,4 @@
-import { chromium } from 'playwright';
+import { launch } from './browser.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -16,7 +16,7 @@ const html = `<html><body style="margin:0;background:#111">
 <style>.g{display:grid;grid-template-columns:repeat(${colsArg},1fr);gap:6px;padding:6px}figure{margin:0;position:relative}
 img{width:100%;display:block}figcaption{position:absolute;top:6px;left:6px;background:rgba(0,0,0,.7);color:#fff;font:15px sans-serif;padding:3px 8px;border-radius:4px}</style>
 <div class="g">${cells}</div></body></html>`;
-const browser = await chromium.launch();
+const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 1600, height: 400 } });
 await page.setContent(html);
 await page.screenshot({ path: out, fullPage: true });

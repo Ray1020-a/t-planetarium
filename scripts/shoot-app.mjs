@@ -1,4 +1,4 @@
-import { chromium } from 'playwright';
+import { launch } from './browser.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -55,7 +55,7 @@ for (const c of layout.constellations) {
 }
 const names = only ? only.split(',') : Object.keys(VIEWS);
 
-const browser = await chromium.launch();
+const browser = await launch();
 const errors = [];
 async function shoot(name) {
   const [cam, look] = VIEWS[name];

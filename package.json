@@ -21,7 +21,10 @@
     "shoot-explore": "node scripts/shoot-explore.mjs",
     "verify-data": "node scripts/verify-data.mjs",
     "shoot-cards": "node scripts/shoot-cards.mjs",
-    "shoot-guide": "node scripts/shoot-guide.mjs"
+    "shoot-guide": "node scripts/shoot-guide.mjs",
+    "shoot-rooms": "node scripts/shoot-rooms.mjs",
+    "check-music": "node scripts/check-music.mjs",
+    "fix-overlaps": "node scripts/fix-overlaps.mjs"
   },
   "dependencies": {
     "three": "^0.169.0",

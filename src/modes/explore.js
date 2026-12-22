@@ -10,7 +10,7 @@ import { sizeKm } from '../data/bodyMath.js';
 // Explore mode (Stage 5): the body enlarged to a close-up scale, a transparent viewing
 // platform around it (teleport points), 2–4 info hotspots, an Earth thumbnail at the
 // same scale, and a console with 〔返航〕. Lives in the space scene.
-export function createExploreMode({ space, camera, rig, bodies, cfg, interaction, desktop, onReturn, onHotspot }) {
+export function createExploreMode({ space, camera, rig, bodies, cfg, interaction, desktop, onReturn, onHotspot, onSpot }) {
   const C = bodies.constants;
   const byId = Object.fromEntries(bodies.bodies.map((b) => [b.id, b]));
   let cur = null;
@@ -55,6 +55,9 @@ export function createExploreMode({ space, camera, rig, bodies, cfg, interaction
       edge.position.y = floorY + 0.01;
       group.add(edge);
     }
+    // What the visitor needs at hand (console, Earth for scale) follows them around the ring.
+    const station = new THREE.Group();
+    group.add(station);
     // Teleport circles around the ring (click/trigger to jump there).
     for (let k = 0; k < 8; k++) {
       const a = Math.PI / 2 + (k / 8) * Math.PI * 2;
@@ -62,14 +65,14 @@ export function createExploreMode({ space, camera, rig, bodies, cfg, interaction
         new THREE.CircleGeometry(0.42, 40).rotateX(-Math.PI / 2),
         new THREE.MeshBasicMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.35, depthWrite: false, toneMapped: false })
       );
+      spot.name = `spot-${k}`;
       spot.userData.onHover = (on) => (spot.material.opacity = on ? 0.8 : 0.35);
       spot.position.set(Math.cos(a) * Rp, floorY + 0.02, Math.sin(a) * Rp);
       group.add(spot);
-      interaction.add(spot, () => interaction.teleportTo(spot.getWorldPosition(new THREE.Vector3())));
+      interaction.add(spot, () => onSpot(spot.getWorldPosition(new THREE.Vector3()).setY(center.y + floorY)));
     }
 
-    // Hotspots on the body. Labels keep a readable size on the larger, more distant forms.
-    const labelK = Math.max(0.9, (Rp - R * 0.6) / 6);
+    // Hotspots on the body. update() scales them with distance, so labels stay readable.
     let spinBase = 0;
     const hotspots = [];
     // Pins are children of what they describe: surface features turn with the globe, ring
@@ -86,17 +89,24 @@ export function createExploreMode({ space, camera, rig, bodies, cfg, interaction
 
       const halo = new THREE.Mesh(new THREE.RingGeometry(0.13, 0.17, 32), new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.7, side: THREE.DoubleSide, toneMapped: false }));
 
-      const label = makeLabelSprite(`${h.easterEgg ? '★ ' : ''}${h.title}`, 0.34 * labelK, { glow: null, color: '#ffe3a3', bg: 'rgba(8,10,26,0.72)' });
-      label.position.y = 0.16 + 0.24 * labelK;
+      const label = makeLabelSprite(`${h.easterEgg ? '★ ' : ''}${h.title}`, 0.34, { glow: null, color: '#ffe3a3', bg: 'rgba(8,10,26,0.72)' });
+      label.position.y = 0.4;
       // Drawn over the globe (pins on the far side are hidden in update()).
       label.material.depthTest = false;
       label.renderOrder = 6;
       for (const o of [halo, dot]) (o.material.depthTest = false), (o.renderOrder = o === dot ? 5 : 4);
-      dot.scale.setScalar(labelK);
       const upright = new THREE.Group(); // faces the viewer whatever the body's tilt
       upright.add(dot, halo, label);
       pin.add(upright);
       parent.add(pin);
+      if (h.companion) {
+        // A small companion (planet, white dwarf) with its pin just above it.
+        const r = h.companion.r * R;
+        const m = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), new THREE.MeshBasicMaterial({ color: h.companion.color, toneMapped: false }));
+        m.position.copy(p);
+        parent.add(m);
+        pin.position.y += r + 0.34;
+      }
       const entry = { pin, upright, halo, onSurface, dir: p.clone().normalize(), hot: false };
       pin.userData.onHover = (on) => (entry.hot = on);
       hotspots.push(entry);
@@ -110,7 +120,7 @@ export function createExploreMode({ space, camera, rig, bodies, cfg, interaction
         let score = 0;
         hotspots.forEach((h, k) => {
           if (!h.onSurface) return;
-          const z = h.dir.clone().applyAxisAngle(Y, a).z;
+          const z = h.dir.clone().applyAxisAngle(Y, a).applyQuaternion(model.frame.quaternion).z;
           score += k === 0 ? 4 * z : (z > 0.5 ? 0.5 : 0) + 0.2 * z;
         });
         if (score > bestScore) (bestScore = score), (spinBase = a);
@@ -123,11 +133,14 @@ export function createExploreMode({ space, camera, rig, bodies, cfg, interaction
       // Near the top of the view from the start point.
       s.position.set(0, (Rp - R * 0.5) * 0.5, R * 0.5);
       s.material.depthTest = false;
+      s.renderOrder = 6;
       group.add(s);
     }
     if (body.inferred && body.note) {
-      const s = makeLabelSprite(body.note, 0.36, { glow: '#ff5a8a', color: '#ffd0dc' });
-      s.position.set(0, -R * 0.9 - 0.3, R * 0.5);
+      const s = makeLabelSprite(body.note, 0.42, { glow: null, color: '#ffd0dc', bg: 'rgba(70,16,40,0.85)' });
+      s.position.set(0, (Rp - R * 0.5) * 0.5, R * 0.5); // near the top of the view from the start point
+      s.material.depthTest = false;
+      s.renderOrder = 6;
       group.add(s);
     }
 
@@ -143,7 +156,7 @@ export function createExploreMode({ space, camera, rig, bodies, cfg, interaction
     thumb.add(cap);
     const bSize = sizeKm(body, C);
     const sphereLike = body.form === 'sphere' || body.form === 'star';
-    const scaleKmPerM = bSize ? bSize / (2 * R) : null;
+    const scaleKmPerM = bSize ? bSize / (2 * model.sizeR) : null;
     let text;
     let beside = false; // a large Earth floats next to the body instead of hiding it
     if (scaleKmPerM) {
@@ -156,10 +169,10 @@ export function createExploreMode({ space, camera, rig, bodies, cfg, interaction
         beside = er > 0.4;
         if (beside) {
           e.position.set(R + er + 0.8, 0, 0);
-          group.add(e);
+          station.add(e);
           const tl = makeLabelSprite(`同比例的地球　直徑 ${formatLength(er * 2)}`, 0.36, { glow: '#1d3f80' });
           tl.position.set(e.position.x, er + 0.35, 0);
-          group.add(tl);
+          station.add(tl);
         } else {
           e.position.y = 1.0 + Math.max(er, 0.02) + 0.02;
           thumb.add(e);
@@ -175,7 +188,7 @@ export function createExploreMode({ space, camera, rig, bodies, cfg, interaction
       tl.material.depthTest = false;
       thumb.add(tl);
     });
-    if (!beside) group.add(thumb);
+    if (!beside) station.add(thumb);
 
     // Console with 〔返航〕.
     const consolePanel = makePanel({
@@ -189,7 +202,8 @@ export function createExploreMode({ space, camera, rig, bodies, cfg, interaction
     });
     consolePanel.group.position.set(-0.8, floorY + 1.08, Rp - 1.35);
     consolePanel.group.rotation.set(-0.36, 0.5, 0, 'YXZ');
-    group.add(consolePanel.group);
+    consolePanel.group.renderOrder = 15; // in front of hotspot labels
+    station.add(consolePanel.group);
     interaction.add(consolePanel.buttons.return, () => onReturn(id));
 
     // Movement: teleport on the platform (VR) and WASD inside the ring (desktop).
@@ -200,7 +214,7 @@ export function createExploreMode({ space, camera, rig, bodies, cfg, interaction
       return r > Rp - W / 2 + 0.25 && r < Rp + W / 2 - 0.25;
     });
 
-    cur = { consolePanel, id, group, model, hotspots, spinBase, labelK, info: null, start: start.clone().add(center), body };
+    cur = { consolePanel, id, group, model, hotspots, spinBase, station, center, showConsole: true, info: null, start: start.clone().add(center), body };
     return { spawn: cur.start, look: center.clone() };
   }
 
@@ -216,6 +230,8 @@ export function createExploreMode({ space, camera, rig, bodies, cfg, interaction
       buttons: [{ id: 'close', label: '關閉' }],
     });
     placeInFront(p.group, camera, 1.15, -0.3);
+    p.group.renderOrder = 20;
+    cur.consolePanel.group.visible = false; // the two would overlap; back when this closes
     space.scene.add(p.group);
     popIn(p.group);
     interaction.add(p.buttons.close, closeInfo);
@@ -228,6 +244,7 @@ export function createExploreMode({ space, camera, rig, bodies, cfg, interaction
     space.scene.remove(cur.info.group);
     cur.info.group.userData.dispose?.();
     cur.info = null;
+    cur.consolePanel.group.visible = cur.showConsole;
   }
 
   function exit() {
@@ -243,7 +260,21 @@ export function createExploreMode({ space, camera, rig, bodies, cfg, interaction
     exit,
     dims,
     showConsole(v) {
-      if (cur) cur.consolePanel.group.visible = v;
+      if (!cur) return;
+      cur.showConsole = v;
+      cur.consolePanel.group.visible = v && !cur.info;
+    },
+    // Closes an open hotspot text; false if there was none.
+    closeInfo() {
+      if (!cur?.info) return false;
+      closeInfo();
+      return true;
+    },
+    get infoOpen() {
+      return !!cur?.info;
+    },
+    get center() {
+      return cur?.center;
     },
     get active() {
       return !!cur;
@@ -256,19 +287,29 @@ export function createExploreMode({ space, camera, rig, bodies, cfg, interaction
       cur.t0 ??= t;
       const age = t - cur.t0;
       cur.model.update(age * 0.5);
-      // Globes turn slowly enough that their pins stay easy to click.
-      if (cur.hotspots.some((h) => h.onSurface)) cur.model.surface.rotation.y = cur.spinBase + age * 0.02;
       camera.getWorldPosition(eye);
+      // Ring angle of the visitor (0 = start point).
+      const at = Math.atan2(eye.x - cur.center.x, eye.z - cur.center.z);
+      const off = Math.atan2(Math.sin(at - cur.station.rotation.y), Math.cos(at - cur.station.rotation.y));
+      if (Math.abs(off) > 0.6) {
+        closeInfo();
+        cur.station.rotation.y = at;
+        popIn(cur.consolePanel.group);
+      }
+      // Globes turn slowly enough that their pins stay easy to click.
+      if (cur.hotspots.some((h) => h.onSurface)) cur.model.surface.rotation.y = cur.spinBase + age * 0.02 * (cur.body.retrograde ? -1 : 1);
       camera.getWorldQuaternion(eyeQ);
       cur.group.updateMatrixWorld(true);
       cur.model.surface.getWorldPosition(mid);
-      const pulse = cur.labelK * (1 + 0.14 * Math.sin(t * 3));
+      const pulse = 1 + 0.14 * Math.sin(t * 3);
       for (const h of cur.hotspots) {
         h.pin.getWorldPosition(pos);
+        const size = THREE.MathUtils.clamp(eye.distanceTo(pos) / 4.8, 0.6, 3);
         // Hidden while its spot is on the far side of the globe.
         if (h.onSurface) h.pin.visible = dirv.subVectors(eye, mid).dot(pos.sub(mid).normalize()) > cur.model.surfaceR * 1.05;
         h.upright.quaternion.copy(h.pin.getWorldQuaternion(q).invert()).multiply(eyeQ);
-        h.upright.scale.setScalar(THREE.MathUtils.lerp(h.upright.scale.x, h.hot ? 1.25 : 1, 0.2));
+        h.zoom = THREE.MathUtils.lerp(h.zoom ?? 1, h.hot ? 1.25 : 1, 0.2);
+        h.upright.scale.setScalar(h.zoom * size);
         h.halo.scale.setScalar(pulse);
       }
     },

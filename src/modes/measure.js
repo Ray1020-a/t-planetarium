@@ -6,7 +6,7 @@ import { makeBody } from '../scene/decor/fixtures.js';
 import { createStarBackdrop } from './space.js';
 import { describeBody } from '../booths/introCard.js';
 import { measureKm, basketballMeters } from '../data/bodyMath.js';
-import { formatLength } from '../ui/format.js';
+import { formatLength, formatKm, formatRatio } from '../ui/format.js';
 
 // Measure mode (Stage 3): walls fade to ~10%, the sky turns to stars, and a glowing line
 // starts at the classroom ("Earth"). The visitor is placed behind Earth, looking along
@@ -109,7 +109,7 @@ export function createMeasureMode({ scene, camera, boothLayout, bodies, cfg, int
       [`籃球比例下＝${formatLength(meters)}`, 0.105],
     ];
     if (meters > cfg.maxRealLength) lines.push([`線畫到 ${shown} 公尺，還要再往前 ${formatLength(meters - shown)}`, 0.105, true]);
-    else if (shown > 2) lines.push(['一格 1 公尺＝580 萬 km', 0.085]);
+    else if (shown > 2) lines.push([`一格 1 公尺＝${formatKm(C.basketballScale.ratio / 1000)}`, 0.085]);
     let y = 0.86;
     lines.forEach(([t, h, hot], k) => {
       const s = label(t, h, hot);
@@ -179,7 +179,7 @@ export function createMeasureMode({ scene, camera, boothLayout, bodies, cfg, int
       accent: '#9fd8ff',
       blocks: [
         { text: `測距：地球 → ${target.name}`, size: 52, weight: 700, color: '#ffffff', gap: 10 },
-        { text: real ? '真實比例：太陽縮成籃球（1:58 億）' : '對數比例：每往右一格，距離就變 10 倍', size: 38, color: '#9fd8ff', gap: 8 },
+        { text: real ? `真實比例：太陽縮成籃球（${formatRatio(C.basketballScale.ratio)}）` : '對數比例：每往右一格，距離就變 10 倍', size: 38, color: '#9fd8ff', gap: 8 },
         ...(target.measureApprox ? [{ text: '距離會隨公轉改變，這裡用最接近地球時的近似值', size: 32, color: '#a9bbdc' }] : []),
       ],
       buttons: [

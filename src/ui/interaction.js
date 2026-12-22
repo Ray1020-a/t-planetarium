@@ -8,7 +8,7 @@ import * as THREE from 'three';
 //    locks the pointer (so the start screen keeps working).
 //  - VR: each controller casts a ray. Trigger (select) fires a clickable, or teleports
 //    to the point on a teleport surface (teleport-only locomotion: no smooth movement).
-export function createInteraction({ renderer, camera, rig, desktop, getScene, crosshair }) {
+export function createInteraction({ renderer, camera, rig, desktop, getScene, crosshair, onBack }) {
   const clickables = new Map(); // object → onClick
   const raycaster = new THREE.Raycaster();
   raycaster.params.Points = { threshold: 0.03 };
@@ -44,6 +44,8 @@ export function createInteraction({ renderer, camera, rig, desktop, getScene, cr
     const hits = raycaster.intersectObjects([...list, ...blockers], true);
     for (const h of hits) {
       for (let o = h.object; o; o = o.parent) {
+        // Out of reach (userData.reach, m): booths can't be clicked from the corridor.
+        if (clickables.has(o) && h.distance > (o.userData.reach ?? Infinity)) return null;
         if (clickables.has(o)) return { obj: o, fn: clickables.get(o), point: h.point, distance: h.distance };
         if (o.userData.isPanel) return null;
       }
@@ -95,6 +97,7 @@ export function createInteraction({ renderer, camera, rig, desktop, getScene, cr
     c.userData.line = line;
     c.addEventListener('connected', (e) => {
       c.userData.handedness = e.data.handedness;
+      c.userData.gamepad = e.data.gamepad;
       c.visible = e.data.targetRayMode === 'tracked-pointer';
     });
     c.addEventListener('select', () => onSelect(c));
@@ -166,6 +169,11 @@ export function createInteraction({ renderer, camera, rig, desktop, getScene, cr
     },
     update() {
       const scene = getScene();
+      for (const c of controllers) {
+        const down = renderer.xr.isPresenting && !!c.userData.gamepad?.buttons[5]?.pressed; // B / Y
+        if (down && !c.userData.backDown) onBack?.();
+        c.userData.backDown = down;
+      }
       if (reticle.parent !== scene) scene.add(reticle);
       reticle.visible = false;
       const hot = new Set();

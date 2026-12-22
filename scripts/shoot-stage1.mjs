@@ -1,4 +1,4 @@
-import { chromium } from 'playwright';
+import { launch } from './browser.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -24,7 +24,7 @@ async function shoot(browser, url, file) {
   await page.close();
 }
 
-const browser = await chromium.launch();
+const browser = await launch();
 const jobs = [];
 for (const v of VIEWS) {
   for (const [tag, cfg] of [['before', '0'], ['after', '1']]) {

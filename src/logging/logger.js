@@ -91,7 +91,7 @@ export function createLogger() {
       if (!participant) return;
       for (const k of [...open.keys()]) this.end(k);
       record('session', '', sessionStart, Date.now());
-      sessionStart = Date.now();
+      participant = null;
     },
     count: () => readAll().length,
     clear: () => writeAll([]),

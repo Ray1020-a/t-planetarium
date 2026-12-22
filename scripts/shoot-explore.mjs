@@ -1,4 +1,4 @@
-import { chromium } from 'playwright';
+import { launch } from './browser.mjs';
 import fs from 'node:fs';
 
 // Close-up view of every body (comfort-mode voyage, so no flight), to check models,
@@ -9,7 +9,7 @@ const OUT = process.argv[2] || 'screenshots/explore';
 const all = JSON.parse(fs.readFileSync('src/data/bodies.json', 'utf8')).bodies.filter((b) => b.booth !== false).map((b) => b.id);
 const ids = process.argv[3] ? process.argv[3].split(',') : all;
 fs.mkdirSync(OUT, { recursive: true });
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launch();
 const errors = [];
 async function worker(list) {
   const page = await browser.newPage({ viewport: { width: 960, height: 540 } });

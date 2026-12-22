@@ -1,9 +1,12 @@
 import * as THREE from 'three';
+import overlap from '../config/overlap-levels.json';
 
 // Performance: the school model has ~670 visible meshes and 473 materials that mostly
 // differ only in colour. At load time, bake colour into vertex colours and merge meshes
 // whose remaining material settings match, per CELL-sized area so off-screen parts are
 // still culled. The .glb is not modified.
+// Meshes that lie exactly on another one get a small depth offset (overlap-levels.json),
+// so the two don't flicker through each other.
 const CELL = 14; // m
 
 export function mergeStatic(root) {
@@ -21,9 +24,10 @@ export function mergeStatic(root) {
     const a = o.geometry.attributes;
     const plain = m.isMeshStandardMaterial && !m.isMeshPhysicalMaterial && !Object.values(m).some((v) => v?.isTexture);
     // Plain materials are keyed by everything except colour.
+    const level = overlap.levels[o.name] || 0;
     const matKey = plain
-      ? ['p', q(m.roughness), q(m.metalness), m.emissive.getHexString(), m.emissiveIntensity, m.transparent, m.opacity, m.side, m.alphaTest, m.depthWrite].join()
-      : m.uuid;
+      ? [level, 'p', q(m.roughness), q(m.metalness), m.emissive.getHexString(), m.emissiveIntensity, m.transparent, m.opacity, m.side, m.alphaTest, m.depthWrite].join()
+      : `${level},${m.uuid}`;
     box.setFromObject(o).getCenter(c);
     const key = `${matKey}|${a.normal ? 'n' : ''}${plain ? '' : (a.uv ? 'u' : '') + (a.color ? 'c' : '')}|${Math.floor(c.x / CELL)},${Math.floor(c.z / CELL)}`;
     if (!mats.has(matKey)) {
@@ -33,6 +37,10 @@ export function mergeStatic(root) {
         mat.color.set(0xffffff);
         mat.vertexColors = true;
         mat.name = 'merged-plain';
+      }
+      if (level) {
+        if (!plain) mat = m.clone();
+        Object.assign(mat, { polygonOffset: true, polygonOffsetFactor: -0.1 * level, polygonOffsetUnits: -2 * level });
       }
       mats.set(matKey, mat);
     }

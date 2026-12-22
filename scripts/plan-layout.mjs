@@ -1,4 +1,4 @@
-import { chromium } from 'playwright';
+import { launch } from './browser.mjs';
 import fs from 'node:fs';
 
 // Runs the in-browser floor/ceiling sampler and writes src/config/layout.json.
@@ -6,7 +6,7 @@ import fs from 'node:fs';
 const BASE = process.env.STAGE0_BASE_URL || 'http://localhost:5173';
 const OUT = 'src/config/layout.json';
 
-const browser = await chromium.launch();
+const browser = await launch();
 const page = await browser.newPage();
 page.on('pageerror', (e) => console.log('[pageerror]', e.message));
 await page.goto(`${BASE}/stage0.html?view=layout`);

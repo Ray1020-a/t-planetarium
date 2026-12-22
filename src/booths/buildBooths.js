@@ -19,6 +19,7 @@ export function buildBooths({ boothLayout, bodies, cfg, interaction, onOpen, onC
   const floorY = boothLayout.floorY;
   const booths = new Map();
   const updates = [];
+  const fixed = []; // furniture that never moves (see instance())
   const sun = boothLayout.booths.find((b) => b.id === 'sun');
 
   for (const place of boothLayout.booths) {
@@ -51,6 +52,7 @@ export function buildBooths({ boothLayout, bodies, cfg, interaction, onOpen, onC
     ledFoot.scale.setScalar(1.16);
     ledFoot.position.y = 0.024;
     g.add(stand, top, foot, led, ledFoot);
+    fixed.push(stand, top, foot, led, ledFoot);
     // "Projector" light under the model: a soft beam and a slowly turning dashed ring.
     const beam = new THREE.Mesh(GEO.beam(cfg.modelHeight - H), BEAM_MATERIAL);
     beam.position.y = H + 0.03 + (cfg.modelHeight - H) / 2;
@@ -58,6 +60,7 @@ export function buildBooths({ boothLayout, bodies, cfg, interaction, onOpen, onC
     const dial = new THREE.Mesh(GEO.dial, DIAL_MATERIAL);
     dial.position.y = H + 0.026;
     g.add(beam, dial);
+    fixed.push(beam);
     const pool = makeLightPool(0.55, body.color && body.form !== 'sphere' ? body.color : '#6f9dff');
     g.add(pool);
 
@@ -88,6 +91,7 @@ export function buildBooths({ boothLayout, bodies, cfg, interaction, onOpen, onC
       cancelHover = tween(0.22, (e) => model.object.scale.setScalar(from + (to - from) * e));
     };
     hit.userData.onHover = onHover;
+    hit.userData.reach = cfg.reach;
     interaction.add(hit, () => onOpen(body.id));
 
     // Reading desk on the front: nameplate and compare button, tilted up toward the eyes.
@@ -99,6 +103,8 @@ export function buildBooths({ boothLayout, bodies, cfg, interaction, onOpen, onC
     const plate = makePlate(body);
     plate.position.set(0, 0.062, 0.002);
     plate.userData.onHover = onHover;
+    plate.userData.reach = cfg.reach;
+    fixed.push(deskBack);
     desk.add(deskBack, plate);
     g.add(desk);
     interaction.add(plate, () => onOpen(body.id));
@@ -112,13 +118,20 @@ export function buildBooths({ boothLayout, bodies, cfg, interaction, onOpen, onC
     const btn = makePanel({ width: 0.44, padding: 6, blocks: [], buttons: [{ id: 'compare', label: '與地球比大小', size: 52 }] });
     btn.group.position.set(0, -0.098, 0.004);
     desk.add(btn.group);
+    // Shown instead while comparing, so the button always says what it will do.
+    const btnBack = makePanel({ width: 0.44, padding: 6, blocks: [], accent: '#ffd28a', buttons: [{ id: 'compare', label: '恢復展示模型', size: 52 }] });
+    btnBack.group.position.copy(btn.group.position);
+    btnBack.group.visible = false;
+    desk.add(btnBack.group);
     const compare = makeCompare(body, earth, cfg, C);
     compare.group.visible = false;
     compare.group.position.y = cfg.modelHeight;
     g.add(compare.group);
     let cancelPop = null;
-    interaction.add(btn.buttons.compare, () => {
-      const on = !compare.group.visible;
+    const setCompare = (on) => {
+      if (on === compare.group.visible) return;
+      btn.group.visible = !on;
+      btnBack.group.visible = on;
       compare.group.visible = on;
       holder.visible = !on;
       warn.visible = !on; // the comparison is to scale
@@ -127,10 +140,11 @@ export function buildBooths({ boothLayout, bodies, cfg, interaction, onOpen, onC
       holder.scale.setScalar(1);
       cancelPop = popIn(on ? compare.group : holder, { from: 0.3 });
       onCompare?.(body.id, on);
-    });
+    };
+    for (const p of [btn, btnBack]) (p.buttons.compare.userData.reach = cfg.reach), interaction.add(p.buttons.compare, () => setCompare(!compare.group.visible));
 
     group.add(g);
-    booths.set(body.id, { body, place, group: g, holder, compare, standTop: H });
+    booths.set(body.id, { body, place, group: g, holder, compare, setCompare, standTop: H });
   }
 
   // Row theme labels on the floor, in the aisle in front of each row.
@@ -151,6 +165,22 @@ export function buildBooths({ boothLayout, bodies, cfg, interaction, onOpen, onC
       for (const f of updates) f(t);
       LED.color.setRGB(0.12, 0.34, 1).multiplyScalar(0.9 + 0.2 * Math.sin(t * 1.4));
       BEAM_MATERIAL.opacity = 0.2 + 0.04 * Math.sin(t * 1.1);
+    },
+    // Draws the identical furniture of all booths in one call per part (Quest performance).
+    instance() {
+      group.updateMatrixWorld(true);
+      const toGroup = group.matrixWorld.clone().invert();
+      for (const list of Map.groupBy(fixed, (m) => `${m.geometry.uuid}|${m.material.uuid}`).values()) {
+        const im = new THREE.InstancedMesh(list[0].geometry, list[0].material, list.length);
+        list.forEach((m, k) => (im.setMatrixAt(k, m.matrixWorld.clone().premultiply(toGroup)), m.removeFromParent()));
+        im.computeBoundingSphere();
+        im.raycast = () => {};
+        group.add(im);
+      }
+    },
+    // Booths far away (behind the corridor walls) are not drawn.
+    cull(x, z) {
+      for (const b of booths.values()) b.group.visible = Math.hypot(b.group.position.x - x, b.group.position.z - z) < cfg.drawDistance;
     },
     // True where a stand is in the way (walking and teleporting go around it).
     blocks(x, z) {

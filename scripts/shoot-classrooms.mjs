@@ -1,4 +1,4 @@
-import { chromium } from 'playwright';
+import { launch } from './browser.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -25,7 +25,7 @@ async function shoot(browser, url, outFile) {
 }
 
 async function main() {
-  const browser = await chromium.launch();
+  const browser = await launch();
 
   console.log('拍攝整層俯視圖...');
   const roomReport = await shoot(browser, `${BASE}/stage0.html?view=top`, path.join(OUT_DIR, 'top-view.png'));

@@ -1,4 +1,4 @@
-import { chromium } from 'playwright';
+import { launch } from './browser.mjs';
 import fs from 'node:fs';
 
 // VR screenshots without a headset: the app runs with IWER (Meta's WebXR emulator,
@@ -9,7 +9,7 @@ const BASE = process.env.APP_BASE_URL || 'http://localhost:5173';
 const OUT = process.argv[2] || 'screenshots/vr';
 fs.mkdirSync(OUT, { recursive: true });
 
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 640 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));

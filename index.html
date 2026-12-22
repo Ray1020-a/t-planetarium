@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='9' fill='%23ffb347'/%3E%3Cellipse cx='16' cy='16' rx='15' ry='5' fill='none' stroke='%237fd4ff' stroke-width='2' transform='rotate(-20 16 16)'/%3E%3C/svg%3E" />
     <title>VR數實天文館</title>
     <style>
       /* Noto Sans TC (SIL OFL 1.1), subset by scripts/build-font.mjs; license: /fonts/OFL.txt */
@@ -59,7 +60,13 @@
         position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 7; padding: 8px 16px; border-radius: 8px;
         background: rgba(8,14,40,0.9); color: #e6efff; border: 1px solid #5b8cff; font-size: 15px; display: none;
       }
-      body.shot #start, body.shot #vr-button, body.shot #loading, body.shot #crosshair, body.shot #toast { display: none !important; }
+      #hint {
+        position: fixed; left: 16px; bottom: 14px; z-index: 4; padding: 5px 12px; border-radius: 8px; pointer-events: none;
+        background: rgba(8,14,40,0.72); color: #d6e6ff; font-size: 15px; display: none;
+      }
+      body.locked #hint:not(:empty) { display: block; }
+      #start .music input { flex: 0 0 110px; accent-color: #7fd4ff; }
+      body.shot #hint, body.shot #start, body.shot #vr-button, body.shot #loading, body.shot #crosshair, body.shot #toast { display: none !important; }
       body.no-vr-yet #vr-button { display: none !important; }
     </style>
   </head>
@@ -67,6 +74,7 @@
     <div id="app"></div>
     <div id="loading">載入校園模型中…</div>
     <div id="crosshair"></div>
+    <div id="hint"></div>
     <div id="toast"></div>
     <form id="start" autocomplete="off">
       <h1>VR數實天文館</h1>
@@ -86,8 +94,8 @@
         <button type="submit" class="primary" id="go">開始參觀（電腦）</button>
       </div>
       <div class="hint" id="vr-hint">VR 組：輸入編號後，按畫面下方的「ENTER VR」。</div>
-      <div class="hint">電腦操作：滑鼠轉視角、WASD 移動、點擊互動、Esc 回到這裡、<b>~</b> 效能面板、C 切換舒適模式、M 音樂開關。</div>
-      <div class="music"><button type="button" id="mute">音樂：開</button><span id="music-credit"></span></div>
+      <div class="hint">電腦操作：滑鼠轉視角、WASD 移動、點擊互動、Q 回上一步、Esc 回到這裡、M 音樂開關、C 舒適模式。</div>
+      <div class="music"><button type="button" id="mute">音樂：開</button><input type="range" id="volume" min="0" max="1" step="0.05" aria-label="音樂音量" /><span id="music-credit"></span></div>
       <div class="admin">
         <span>紀錄只存在這台電腦的瀏覽器裡，不會上傳。目前 <span id="log-count">0</span> 筆。</span>
         <div class="row">

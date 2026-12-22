@@ -108,7 +108,9 @@ export function buildDecor(layout, content, bodies, fit = {}) {
       g.add(nebula);
 
       const label = makeLabelSprite(`${c.name}・${c.tag}`, 0.17, { glow: '#1d3f80' });
-      label.position.set(0, -0.16, (c.labelSide ?? 1) * (zSpan / 2 + 0.12));
+      // Beside the figure, or past its end where visitors walk along it (labelEnd).
+      if (c.labelEnd) label.position.set(c.labelEnd * (xSpan / 2 + 0.25), -0.16, 0);
+      else label.position.set(0, -0.16, (c.labelSide ?? 1) * (zSpan / 2 + 0.12));
       g.add(label);
       item(`constellation-${c.id}`, g, { mode: 'ceiling', searchRadius: 1.8, minScale: 0.5 });
     }

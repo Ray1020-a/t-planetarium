@@ -1,4 +1,4 @@
-import { chromium } from 'playwright';
+import { launch } from './browser.mjs';
 import fs from 'node:fs';
 
 // Every booth's intro card as the visitor sees it, to check text and that no card runs
@@ -10,7 +10,7 @@ const all = JSON.parse(fs.readFileSync('src/data/bodies.json', 'utf8')).bodies.f
 const ids = process.argv[3] ? process.argv[3].split(',') : all;
 const side = Object.fromEntries(JSON.parse(fs.readFileSync('src/config/booth-layout.json', 'utf8')).booths.map((b) => [b.id, b.cardSide]));
 fs.mkdirSync(OUT, { recursive: true });
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launch();
 const errors = [];
 async function worker(list) {
   const page = await browser.newPage({ viewport: { width: 960, height: 600 } });

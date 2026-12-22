@@ -144,6 +144,9 @@
         "note": "協作坊入口打開的門片；介紹卡避開它"
       }
     ],
+    "reach": 5,
+    "drawDistance": 16,
+    "cardLeaveDistance": 2.6,
     "collisionRadius": 0.42,
     "viewDistance": 1.25,
     "stagger": 0.65,

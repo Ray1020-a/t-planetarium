@@ -1,4 +1,4 @@
-import { chromium } from 'playwright';
+import { launch } from './browser.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -19,7 +19,7 @@ const html = `<html><body style="margin:0;background:#111;font-family:'Noto Sans
 figcaption{position:absolute;top:8px;right:8px;background:rgba(0,0,0,.7);color:#fff;padding:4px 10px;border-radius:4px;font-size:18px}</style>
 ${rows}</body></html>`;
 
-const browser = await chromium.launch();
+const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 1600, height: 400 } });
 await page.setContent(html);
 await page.screenshot({ path: out, fullPage: true });

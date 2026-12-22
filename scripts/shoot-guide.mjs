@@ -1,4 +1,4 @@
-import { chromium } from 'playwright';
+import { launch } from './browser.mjs';
 import fs from 'node:fs';
 
 // Checks the tutorial, the automatic tour, the start screen and the music. Requires `npm run dev`.
@@ -7,7 +7,7 @@ const BASE = process.env.APP_BASE_URL || 'http://localhost:5173';
 const OUT = process.argv[2] || 'screenshots/guide';
 const PART = process.argv[3] || 'all';
 fs.mkdirSync(OUT, { recursive: true });
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
+const browser = await launch(['--autoplay-policy=no-user-gesture-required']);
 let bad = 0;
 const check = (ok, what) => (console.log(`${ok ? '✓' : '✗'} ${what}`), ok || bad++);
 async function open(query) {

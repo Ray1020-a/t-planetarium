@@ -77,7 +77,7 @@ setupXR({ renderer, camera, eyeHeight });
 const debugPanel = createDebugPanel(renderer, () => activeScene);
 const schoolWalk = (x, z) => floorMap.isWalkable(x, z) && !booths?.blocks(x, z) && !decor?.blocks(x, z);
 const desktop = createDesktopControls({ camera, rig, domElement: renderer.domElement, walkable: schoolWalk, speed: sceneConfig.walkSpeed });
-const interaction = createInteraction({ renderer, camera, rig, desktop, getScene: () => activeScene, crosshair: $('crosshair') });
+const interaction = createInteraction({ renderer, camera, rig, desktop, getScene: () => activeScene, crosshair: $('crosshair'), onBack: () => goBack() });
 const schoolTeleport = { floorY, test: (p) => schoolWalk(p.x, p.z) };
 interaction.setTeleport(schoolTeleport);
 const comfort = createComfort(camera);
@@ -144,7 +144,9 @@ function closeCard() {
 }
 function openCard(id) {
   if (busy || mode !== 'school') return;
+  const same = card?.id === id;
   closeCard();
+  if (same) return; // clicking the same body again closes its card
   const panel = makeIntroCard(bodies.bodies.find((x) => x.id === id), bodies);
   // Left of the booth, or right where a column/wall is in the way (plan-booths: cardSide).
   const booth = booths.booths.get(id);
@@ -171,6 +173,7 @@ function placeVisitor({ x, z, look }) {
   if (renderer.xr.isPresenting) interaction.teleportTo(new THREE.Vector3(x, floorY, z)), rig.updateMatrixWorld(true);
   else camera.rotation.set(0, 0, 0);
   faceTowards(look);
+  booths?.cull(x, z);
 }
 // Clicks a button inside one booth (its card or its compare button).
 function clickIn(boothId, buttonId) {
@@ -193,6 +196,7 @@ async function startMeasure(id) {
   mode = 'measure';
   logger.begin('measure', bodyName(id), 'measure');
   interaction.setEnabled(false);
+  interaction.setTeleport(null); // the measure scene is read from one place
   await comfort.fadeOut(0.25);
   showExhibits(false);
   placeVisitor(measure.viewpoint());
@@ -210,6 +214,7 @@ async function endMeasure(id) {
   showExhibits(true);
   measure.end(); // the walls keep fading in while the view returns
   placeVisitor(booths.viewpoint(id));
+  interaction.setTeleport(schoolTeleport);
   await comfort.fadeIn(0.35);
   mode = 'school';
   interaction.setEnabled(true);
@@ -282,6 +287,7 @@ async function startVoyage(id) {
     const { content } = await flying;
     voyageContent = content;
     rig.position.copy(pose.spawn);
+    comfort.fadeIn(0.3); // only visible if the flight was skipped
   }
   schoolFader.to(1, 0.01);
   logger.end('voyage');
@@ -318,6 +324,46 @@ async function returnHome(id) {
   mode = 'school';
   interaction.setEnabled(true);
   busy = false;
+}
+
+// Jump to another circle on the viewing platform, facing the body on arrival.
+async function jumpTo(point) {
+  if (busy) return;
+  busy = true;
+  await comfort.fadeOut(0.15);
+  interaction.teleportTo(point);
+  rig.updateMatrixWorld(true);
+  faceTowards(new THREE.Vector3(explore.center.x, point.y + eyeHeight, explore.center.z));
+  await comfort.fadeIn(0.2);
+  busy = false;
+}
+
+// One "back" for every situation (Q on desktop, B / Y in VR): skip a flight, close what is
+// open, or leave the current mode.
+async function goBack() {
+  if (guide.kind === 'tour') return; // its panel has its own buttons
+  if (voyage?.active) {
+    await comfort.fadeOut(0.2);
+    return voyage.skip();
+  }
+  if (busy) return;
+  if (mode === 'explore') return explore.closeInfo() || returnHome(explore.id);
+  if (mode === 'measure') return endMeasure(measure.id);
+  if (card) return closeCard();
+  if (nearBooth) booths.booths.get(nearBooth).setCompare(false);
+}
+// What can be done right now (desktop, bottom left).
+function updateHint() {
+  let text = '';
+  if (guide.kind) text = '';
+  else if (voyage?.active) text = 'Q 略過飛行';
+  else if (busy) text = '';
+  else if (mode === 'explore') text = explore.infoOpen ? 'Q 關閉說明' : '點黃色光點看說明　A／D 沿平台走　Q 返航';
+  else if (mode === 'measure') text = 'Q 結束測距';
+  else if (card) text = '點〔測距〕或〔啟航〕　Q 關閉介紹卡';
+  else if (nearBooth) text = '點天體或名牌看介紹卡';
+  else text = 'W A S D 走動　沿著星軌到協作坊　Esc 選單';
+  if (text !== updateHint.last) $('hint').textContent = updateHint.last = text;
 }
 
 // ---------- Tutorial, automatic tour and music ----------
@@ -363,18 +409,26 @@ const guide = createGuide({
   },
   releaseVisitor() {
     this.hideModePanels(false);
+    if (mode === 'measure') return desktop.setWalkable(schoolWalk); // teleporting returns with 〔結束測距〕
     if (mode === 'explore') return; // the platform has its own movement rules
     interaction.setTeleport(schoolTeleport);
     desktop.setWalkable(schoolWalk);
   },
 });
 const bgm = createBgm({
+  keepPlaying: () => renderer.xr.isPresenting, // the page itself may count as hidden in VR
   onChange() {
+    $('volume').value = bgm.volume;
     $('mute').textContent = `音樂：${bgm.muted ? '關' : '開'}`;
     $('music-credit').textContent = bgm.credit;
   },
 });
+window.__bgm = bgm; // read by scripts/check-music.mjs
 $('mute').addEventListener('click', () => bgm.toggle());
+$('volume').addEventListener('input', (e) => (bgm.volume = Number(e.target.value)));
+// Browsers allow sound only after a gesture: start on the first one, retry on later ones.
+if (!shotMode) for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, () => bgm.start());
+for (const c of interaction.controllers) c.addEventListener('selectstart', () => bgm.start());
 const toggleMusic = () => toast(`音樂：${bgm.toggle() ? '關' : '開'}`);
 
 // Starts the chosen way to visit: for a new participant, or when another way was picked.
@@ -434,6 +488,13 @@ $('export').addEventListener('click', () => logger.download());
 $('clear').addEventListener('click', () => {
   if (confirm('確定要清除這台電腦上所有參觀紀錄嗎？（建議先匯出 CSV）')) logger.clear(), refreshStart();
 });
+// Browsers refuse to lock the mouse again for about a second after Esc: try once more.
+let lockRetry = 0;
+document.addEventListener('pointerlockerror', () => {
+  if (Date.now() - lockRetry < 4000) return toast('滑鼠鎖定失敗，請再按一次「開始參觀」');
+  lockRetry = Date.now();
+  setTimeout(() => !desktop.isLocked && desktop.lock(), 1300);
+});
 desktop.controls.addEventListener('lock', () => {
   $('start').style.display = 'none';
   document.body.classList.add('locked');
@@ -461,6 +522,7 @@ renderer.xr.addEventListener('sessionend', () => {
 });
 window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyM' && desktop.isLocked) toggleMusic();
+  if (e.code === 'KeyQ' && desktop.isLocked && !e.repeat) goBack();
   if (e.code === 'KeyC' && desktop.isLocked) {
     comfortMode = !comfortMode;
     $('comfort').checked = comfortMode;
@@ -492,9 +554,18 @@ function tick(dt) {
   explore?.update(t);
   guide.update(dt);
   camera.getWorldPosition(headPos);
+  if (activeScene === school) booths?.cull(headPos.x, headPos.z);
   if (activeScene === space.scene) space.backdrop.update(t, headPos);
   interaction.update();
   trackBooth();
+  // Walking away closes the card (it can no longer be read from there).
+  if (card && mode === 'school' && !guide.kind) {
+    const g = booths.booths.get(card.id).group.position;
+    const d = Math.hypot(headPos.x - g.x, headPos.z - g.z);
+    card.near = Math.min(card.near ?? Infinity, d);
+    if (d > Math.max(sceneConfig.booths.cardLeaveDistance, card.near + 0.8)) closeCard();
+  }
+  updateHint();
 }
 // Dwell time per booth: the visitor stands in the zone in front of it (0.2–1.4 m out,
 // within 0.9 m sideways). Behind a booth doesn't count (rows are only 1.45 m apart).
@@ -512,6 +583,7 @@ function trackBooth() {
   }
   if (best === nearBooth) return;
   if (nearBooth) logger.end('booth');
+  if (nearBooth && mode === 'school' && !guide.kind) booths.booths.get(nearBooth).setCompare(false);
   nearBooth = best;
   if (best) logger.begin('booth', bodyName(best), 'booth');
 }
@@ -554,6 +626,7 @@ try {
     if (auditMode) window.__audit = auditDecor({ root, decor: all, decorLayout });
   }
   const merged = keepNodes ? null : mergeStatic(root);
+  if (!keepNodes) booths.instance();
   schoolFader = createSchoolFader(root);
   measure = createMeasureMode({
     scene: school,
@@ -576,6 +649,7 @@ try {
     interaction,
     desktop,
     onReturn: returnHome,
+    onSpot: jumpTo,
     onHotspot: (id, title) => logger.event('hotspot', `${bodyName(id)}／${title}`),
   });
 
@@ -632,6 +706,16 @@ try {
       click: (buttonId) => interaction.clickWhere((o) => o.userData.buttonId === buttonId),
       clickObject: (name) => interaction.clickWhere((o) => o.name === name),
       clickIn,
+      goBack: () => void goBack(),
+      get cardId() {
+        return card?.id ?? null;
+      },
+      get exploreCenter() {
+        return explore.center;
+      },
+      get exploreInfo() {
+        return explore.infoOpen;
+      },
       guide,
       bgm,
       get measureScale() {
@@ -644,6 +728,7 @@ try {
         const f = booths.booths.get(id).place.face + side;
         rig.position.set(b.x + Math.cos(f) * dist, floorY, b.z + Math.sin(f) * dist);
         camera.lookAt(vp.look);
+        booths.cull(rig.position.x, rig.position.z);
       },
       renderStats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, points: renderer.info.render.points }),
       placeAt: (id) => placeVisitor(booths.viewpoint(id)),

@@ -243,6 +243,8 @@ export function createVoyageMode({ space, camera, rig, bodies, cfg, comfort, onC
 
   return {
     fly,
+    // Ends the flight at once (the view is black at this point).
+    skip: () => flight && finish(),
     cockpit,
     get active() {
       return !!flight;

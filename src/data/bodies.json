@@ -44,6 +44,8 @@
     "kuiper": "https://www.jpl.nasa.gov/edu/pdfs/ss_kuiperbelt.pdf",
     "oort": "https://science.nasa.gov/solar-system/oort-cloud/",
     "voyager": "https://www.nasa.gov/news-release/nasas-voyager-1-makes-history-reaching-one-light-day-from-earth/",
+    "voyagerStatus": "https://science.nasa.gov/blogs/voyager/2026/12/10/nasas-voyager-1-sending-data-to-earth-again/",
+    "sunspots": "https://solarscience.msfc.nasa.gov/feature1.shtml",
     "lightYear": "https://spaceplace.nasa.gov/light-year",
     "sirius": "https://nightsky.jpl.nasa.gov/news/428",
     "betelgeuse": "https://stardate.org/?p=47998",
@@ -93,7 +95,8 @@
       "diameterKm": 12756,
       "distanceFromSunMkm": 149.6,
       "texture": "2k_earth_daymap.jpg",
-      "source": "nssdc"
+      "source": "nssdc",
+      "tilt": 23.4
     },
     {
       "id": "moon",
@@ -158,7 +161,7 @@
       "hotspots": [
         {
           "title": "太陽黑子",
-          "text": "溫度比周圍低約 1,500 °C 的區域，所以看起來比較暗，是強烈磁場造成的。",
+          "text": "溫度比周圍低約 1,500–2,000 °C 的區域，所以看起來比較暗，是強烈磁場造成的。",
           "lat": 12,
           "lon": 20
         },
@@ -177,7 +180,8 @@
       ],
       "sources": [
         "sun",
-        "myths"
+        "myths",
+        "sunspots"
       ]
     },
     {
@@ -242,11 +246,18 @@
           "text": "比水星離太陽更遠，卻比水星更熱，就是因為大氣把熱鎖住了。",
           "lat": -30,
           "lon": 120
+        },
+        {
+          "title": "倒著轉的行星",
+          "text": "金星自轉方向和多數行星相反，而且很慢：自轉一圈約 243 個地球日，比它繞太陽一圈（約 225 日）還久。",
+          "lat": 5,
+          "lon": -120
         }
       ],
       "sources": [
         "nssdc"
-      ]
+      ],
+      "retrograde": true
     },
     {
       "id": "mars",
@@ -286,7 +297,8 @@
       ],
       "sources": [
         "nssdc"
-      ]
+      ],
+      "tilt": 25.2
     },
     {
       "id": "ceres",
@@ -302,7 +314,6 @@
       },
       "measureKm": 263400000,
       "measureApprox": true,
-      "lightFromSun": "約 22 分鐘",
       "intro": "穀神星是小行星帶裡最大的天體，也被歸類為矮行星。小行星帶位在火星和木星之間，距太陽約 2.2–3.2 AU。",
       "analogy": "如果把 1 公里大的小行星縮成 1 公分的彈珠，下一顆平均在 10 公里外。",
       "myth": {
@@ -372,7 +383,8 @@
       "sources": [
         "nssdc",
         "redSpot"
-      ]
+      ],
+      "tilt": 3.1
     },
     {
       "id": "saturn",
@@ -486,7 +498,8 @@
       ],
       "sources": [
         "nssdc"
-      ]
+      ],
+      "tilt": 28.3
     },
     {
       "id": "pluto",
@@ -645,7 +658,7 @@
         },
         {
           "title": "高增益天線",
-          "text": "直徑 3.7 公尺的碟形天線對準地球，用約 20 瓦的功率發送訊號。2026 年 11 月 14 日起只收得到載波訊號、收不到科學資料，NASA 正在查原因（11 月 19 日公布）。",
+          "text": "直徑 3.7 公尺的碟形天線對準地球，用約 20 瓦的功率發送訊號。2026 年 11 月 14 日資料一度中斷，12 月 8 日恢復傳回工程資料；科學資料仍暫停，NASA 還在查原因（12 月 10 日公布）。",
           "anchor": "anchor-dish"
         },
         {
@@ -656,7 +669,8 @@
       ],
       "sources": [
         "voyager",
-        "myths"
+        "myths",
+        "voyagerStatus"
       ],
       "ownDirection": true
     },
@@ -685,9 +699,9 @@
           "title": "還沒被直接看到",
           "text": "歐特雲太遠太暗，至今沒有望遠鏡直接拍到它，存在是推論出來的。",
           "pos": [
-            0,
-            0.9,
-            0.3
+            -0.72,
+            0.1,
+            0.5
           ]
         },
         {
@@ -735,12 +749,16 @@
         },
         {
           "title": "比鄰星 b",
-          "text": "繞著它的行星，位在可能有液態水的「適居帶」裡。",
+          "text": "繞著它的行星，位在可能有液態水的「適居帶」裡。（位置和大小是示意）",
           "pos": [
             1.8,
             0.1,
             0.4
-          ]
+          ],
+          "companion": {
+            "r": 0.05,
+            "color": "#8fa9c9"
+          }
         }
       ],
       "sources": [
@@ -773,12 +791,16 @@
       "hotspots": [
         {
           "title": "白矮星伴星",
-          "text": "天狼星 B 大小和地球差不多，質量卻和太陽相近。",
+          "text": "天狼星 B 大小和地球差不多，質量卻和太陽相近。（位置和大小是示意）",
           "pos": [
             1.7,
             0.3,
             0.2
-          ]
+          ],
+          "companion": {
+            "r": 0.02,
+            "color": "#ffffff"
+          }
         },
         {
           "title": "夜空最亮",
@@ -927,7 +949,8 @@
       "form": "galaxy",
       "color": "#bcd4ff",
       "galaxyStyle": "irregular",
-      "sizeText": "直徑約 15,000 光年",
+      "sizeText": "主體直徑約 15,000 光年（依量法不同）",
+      "sizeNote": "沒有明確邊界，常見數字約 1.4 萬–3.2 萬光年；這裡用 1.5 萬",
       "widthLy": 15000,
       "distanceLy": 160000,
       "distance": {

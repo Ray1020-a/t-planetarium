@@ -1,4 +1,4 @@
-import { chromium } from 'playwright';
+import { launch } from './browser.mjs';
 import fs from 'node:fs';
 
 // Runs the in-browser fit pass (index.html?fit → src/tools/fitDecor.js) and writes
@@ -7,7 +7,7 @@ import fs from 'node:fs';
 const BASE = process.env.APP_BASE_URL || 'http://localhost:5173';
 const OUT = 'src/config/decor-fit.json';
 
-const browser = await chromium.launch();
+const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 800, height: 500 } });
 page.on('pageerror', (e) => console.log('[pageerror]', e.message));
 await page.goto(`${BASE}/?fit`);
@@ -29,7 +29,7 @@ if (failed.length) console.log(`⚠ 找不到不穿模的位置：${failed.map((
 console.log('wrote', OUT);
 
 // Independent audit: reload the app normally (fit applied) and re-test every installation.
-const b2 = await chromium.launch();
+const b2 = await launch();
 const p2 = await b2.newPage({ viewport: { width: 800, height: 500 } });
 await p2.goto(`${BASE}/?shot&audit`);
 await p2.waitForFunction(() => window.__ready === true, null, { timeout: 90000 });

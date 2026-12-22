@@ -7,6 +7,7 @@ import { makeStarMaterial, makeStarGeometry, makeGlowTexture, mulberry32 } from 
 // view (R≈3). Special forms per the spec: asteroid belt around Ceres, comet with a tail
 // pointing away from the Sun, Kuiper ring, Oort shell, Voyager 1 probe, particle galaxies.
 // Returns { object, update(t), setSunDirection(dir), surface, surfaceR, frame }:
+//  sizeR   – drawn radius that stands for half of the body's stated size (for scale comparisons)
 //  surface – the rotating part that lat/lon hotspots stick to (radius surfaceR)
 //  frame   – the tilted, non-rotating frame for hotspots given as positions
 export function latLonToVec(lat, lon, r) {
@@ -20,7 +21,7 @@ export function makeBodyModel(body, R, { lit = false } = {}) {
   root.name = `model-${body.id}`;
   const updates = [];
   const small = R < 1; // booth-size models: fewer particles, or they pile up into a white blob
-  const api = { object: root, surface: root, surfaceR: R, frame: root, update: (t) => updates.forEach((f) => f(t)), setSunDirection: () => {} };
+  const api = { object: root, surface: root, surfaceR: R, sizeR: R, frame: root, update: (t) => updates.forEach((f) => f(t)), setSunDirection: () => {} };
 
   if (form === 'sphere' || form === 'star') {
     const isStar = form === 'star';
@@ -30,7 +31,7 @@ export function makeBodyModel(body, R, { lit = false } = {}) {
       : isStar
       ? new THREE.MeshBasicMaterial({ map, color: map ? 0xffffff : body.color, toneMapped: false })
       : lit
-        ? new THREE.MeshStandardMaterial({ map, color: map ? 0xffffff : body.color, roughness: 0.95, emissiveMap: map, emissive: map ? 0x222222 : 0x000000 })
+        ? new THREE.MeshStandardMaterial({ map, color: map ? 0xffffff : body.color, roughness: 0.95, emissiveMap: map, emissive: map ? 0x4a4a4a : 0x000000 })
         : new THREE.MeshStandardMaterial({ map, color: map ? 0xffffff : body.color, roughness: 0.9, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: map ? 0.55 : 0.0 });
     if (!map && !isStar) mat.emissive = new THREE.Color(body.color).multiplyScalar(0.35);
     const sphere = new THREE.Mesh(new THREE.SphereGeometry(R, R > 1 ? 96 : 40, R > 1 ? 64 : 24), mat);
@@ -38,7 +39,8 @@ export function makeBodyModel(body, R, { lit = false } = {}) {
     spin.add(sphere);
     api.surface = sphere;
     api.frame = spin;
-    if (body.tilt) spin.rotation.z = THREE.MathUtils.degToRad(body.tilt);
+    // A pole that lies on its side is turned partly toward the viewer, so it can be seen.
+    if (body.tilt) spin.rotation.set(0, body.tilt > 90 ? 0.7 : 0, THREE.MathUtils.degToRad(body.tilt));
     if (body.ring) {
       const k = R / (body.diameterKm / 2);
       const ring = new THREE.Mesh(
@@ -52,7 +54,7 @@ export function makeBodyModel(body, R, { lit = false } = {}) {
     }
     root.add(spin);
     updates.push((t) => {
-      sphere.rotation.y = t * (isStar ? 0.05 : 0.25);
+      sphere.rotation.y = t * (isStar ? 0.05 : 0.25) * (body.retrograde ? -1 : 1);
       if (mat.uniforms) mat.uniforms.uTime.value = t;
     });
     if (isStar) {
@@ -68,7 +70,7 @@ export function makeBodyModel(body, R, { lit = false } = {}) {
     const spot = new THREE.Mesh(new THREE.SphereGeometry(R * 0.035, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }));
     spot.position.copy(latLonToVec(20, -120, R * 0.345));
     api.surface = ceres;
-    api.surfaceR = R * 0.35;
+    api.surfaceR = api.sizeR = R * 0.35;
     ceres.add(spot); // Occator's bright spots
     const n = 420;
     const rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(R * 0.035, 0), new THREE.MeshStandardMaterial({ color: 0x9b958e, roughness: 1, emissive: 0x1c1a18 }), n);
@@ -96,6 +98,7 @@ export function makeBodyModel(body, R, { lit = false } = {}) {
     displace(nucleus.geometry, 0.18, 9);
     nucleus.scale.set(1.6, 0.8, 0.8);
     root.add(nucleus);
+    api.sizeR = R * 0.32 * 1.6; // half of the long axis
     const coma = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeGlowTexture('#bfe6ff'), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
     coma.scale.setScalar(R * 1.6);
     root.add(coma);
@@ -154,6 +157,7 @@ export function makeBodyModel(body, R, { lit = false } = {}) {
   } else if (form === 'probe') {
     // Dish tipped toward the viewer, slowly turning about its own axis.
     const probe = makeVoyager(R);
+    api.sizeR = (1.85 * R) / 2.2; // the 3.7 m dish
     const tip = new THREE.Group();
     tip.rotation.set(0.75, 0, -0.25);
     tip.add(probe);

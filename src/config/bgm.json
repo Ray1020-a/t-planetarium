@@ -1,6 +1,6 @@
 {
-  "note": "背景音樂。音檔由使用者自行合法取得後放到 local-assets/bgm/（不進版控、build 不複製）。files 依序循環播放；都不存在時播放程式產生的原創環境音。credit 只在真的播放這些檔案時顯示；換成別的音樂時要一起改。",
-  "volume": 0.35,
+  "note": "背景音樂。音檔由使用者自行合法取得後放到 local-assets/bgm/（不進版控、build 不複製）。files 依序循環播放；都不存在時播放程式產生的原創環境音。volume 是預設音量（0–1，參觀者可在開始畫面調整）；程式會自動把太小聲的錄音調到合適響度。credit 只在真的播放這些檔案時顯示；換成別的音樂時要一起改。",
+  "volume": 0.5,
   "files": ["bgm.mp3", "bgm.m4a", "bgm.ogg", "bgm-1.mp3", "bgm-2.mp3", "bgm-3.mp3"],
   "credit": "背景音樂：Minecraft – Volume Alpha，C418　℗ 2011 C418，版權屬原權利人。本專題為學校作業、非商業使用，與 C418、Mojang、Microsoft 無關。",
   "fallbackCredit": "背景音樂：本專題原創環境音（程式即時產生）"

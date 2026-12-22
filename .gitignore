@@ -11,3 +11,7 @@ dist/
 .DS_Store
 # 開源字型原始檔（12 MB），只提交子集化後的 public/fonts/
 local-assets/fonts/*.ttf
+
+# 大量單張檢查截圖只留總覽
+screenshots/rooms/
+screenshots/cards/

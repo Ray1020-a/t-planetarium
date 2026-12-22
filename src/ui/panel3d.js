@@ -139,7 +139,7 @@ export function makePanel({ width = 0.9, blocks = [], buttons = [], accent = '#7
 }
 
 // Invisible but raycastable.
-const HIT_MATERIAL = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+const HIT_MATERIAL = new THREE.MeshBasicMaterial({ visible: false });
 const HOVER_MATERIAL = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.28, depthWrite: false, toneMapped: false });
 
 function roundRect(g, x, y, w, h, r) {

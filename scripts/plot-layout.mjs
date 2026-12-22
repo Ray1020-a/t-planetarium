@@ -1,4 +1,4 @@
-import { chromium } from 'playwright';
+import { launch } from './browser.mjs';
 import fs from 'node:fs';
 
 // Draws src/config/layout.json as a top-down map (free floor colored by room,
@@ -34,7 +34,7 @@ g.fillStyle = '#fff'; g.font = '16px sans-serif';
 let y = 20; for (const [k, v] of Object.entries(colors)) { g.fillStyle = v; g.fillText(k, 8, y); y += 20; }
 g.fillStyle = '#aaa'; g.fillText('x →, z ↓ (1 格 = ' + L.step + ' m)', 8, y);
 </script>`;
-const browser = await chromium.launch();
+const browser = await launch();
 const page = await browser.newPage();
 await page.setContent(html);
 const el = await page.$('#c');

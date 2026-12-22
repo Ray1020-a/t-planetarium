@@ -23,7 +23,7 @@ npm run dev
 
 開始畫面輸入受測編號（VR 組 `V01`、電腦組 `D01`，不填姓名），可勾「舒適模式」，按〔開始參觀〕。
 
-操作：滑鼠轉視角、WASD 移動（Shift 加速）、對準後點擊互動、Esc 回開始畫面、C 切換舒適模式、`~` 開關效能面板（FPS、draw calls、三角面數、貼圖大小）。從電梯口出發，沿地上發光的星軌走到協作坊。
+操作：滑鼠轉視角、WASD 移動（Shift 加速）、對準後點擊互動、**Q 回上一步**（關閉說明或介紹卡、結束測距、返航、略過飛行）、Esc 回開始畫面、M 音樂開關、C 切換舒適模式、`~` 開關效能面板（FPS、draw calls、三角面數、貼圖大小）。從電梯口出發，沿地上發光的星軌走到協作坊。
 
 ## 教學、自動導覽與音樂
 
@@ -33,7 +33,7 @@ npm run dev
 - **自動導覽**：故事模式，約 4 分鐘。沿比例步道走到協作坊，看月球、木星比大小、測距土星，再飛到土星和仙女座。空白鍵暫停、→ 下一句，也可按面板按鈕；結束後可繼續自由參觀。VR 與舒適模式用淡出淡入移動。內容在 `src/data/tour.js`，數字由 `bodies.json` 計算。
 - **直接自由參觀**。
 
-**背景音樂**：把自己合法取得的音檔放到 `local-assets/bgm/bgm.mp3`（或 `bgm-1.mp3`～`bgm-3.mp3` 輪播），重新整理就會播放，並在開始畫面顯示 `src/config/bgm.json` 的版權宣告。音檔不進 GitHub，也不會被 build 複製。沒有音檔時播放程式產生的原創環境音。M 鍵或 VR 右手握把開關音樂。
+**背景音樂**：把自己合法取得的音檔放到 `local-assets/bgm/bgm.mp3`（或 `bgm-1.mp3`～`bgm-3.mp3` 輪播），重新整理就會播放，並在開始畫面顯示 `src/config/bgm.json` 的版權宣告。音檔不進 GitHub，也不會被 build 複製。沒有音檔時播放程式產生的原創環境音。M 鍵或 VR 右手握把開關音樂，開始畫面可調音量。程式會自動把錄音很小聲的段落調到合適響度（`npm run check-music` 可量測實際輸出）。
 
 > 標示「非商業使用」不等於取得授權。公開展示或上線前，請先確認權利人的使用規定，或改用原創環境音。
 
@@ -45,7 +45,7 @@ npm run dev
 4. **近看**：天體放大，站在周圍的透明平台上，點圓圈瞬移換角度，點黃色光點看熱點說明；旁邊有同比例地球；恆星與星系顯示「你現在看到的光是 ○ 年前出發的」。〔返航〕飛回攤位。
 5. **紀錄**：攤位停留時間、介紹卡/測距/啟航/近看/熱點次數、總參觀時間，只存在本機瀏覽器（localStorage），開始畫面〔匯出 CSV〕。
 
-VR（Quest）：扳機＝點擊或對地板瞬移（只用瞬移移動）；左手握把開關效能面板。
+VR（Quest）：扳機＝點擊或對地板瞬移（只用瞬移移動）；B／Y＝回上一步；左手握把開關效能面板；右手握把開關音樂。
 
 ## 場景設定檔
 
@@ -78,11 +78,15 @@ npm run dev:https      # 區網 HTTPS（自簽憑證），Quest 瀏覽器開 Net
 
 ```bash
 npm run dev            # 另開終端機
+# 測試瀏覽器用顯示卡繪圖（Direct3D 11）；沒有顯示卡時先設定環境變數 SOFTWARE_GL=1
 npm run e2e            # 桌機完整流程（攤位→介紹卡→比大小→測距→啟航→近看→返航→CSV），截圖到 screenshots/flow/
 npm run shoot-vr       # 模擬 Quest 3 的 VR 截圖到 screenshots/vr/
 npm run shoot-explore  # 22 個天體的近看畫面逐一截圖到 screenshots/explore/，並檢查抵達與返航
 npm run shoot-cards    # 22 張介紹卡逐一截圖到 screenshots/cards/，檢查有沒有卡進牆或柱子
 npm run shoot-guide    # 使用教學、自動導覽、暫停／中途結束、開始畫面、音樂（可加部分名稱並行：tour1、tour2…）
+npm run shoot-rooms    # 每個房間環拍一圈到 screenshots/rooms/，檢查校園模型有沒有破圖
+npm run fix-overlaps   # 換模型後重跑：找出模型中同平面重疊的面 → overlap-levels.json（不改 .glb）
+npm run check-music    # 用電腦上的 Edge 播放自備音檔並量測輸出響度
 npm run verify-data    # 不需開伺服器：核對距離換算、攤位順序、比例步道實際距離、星座方向
 ```
 
