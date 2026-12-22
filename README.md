@@ -111,7 +111,7 @@ npm run preview
 
 ## 說明文件
 
-- `docs/天體資料與來源.md`：所有天體的數據、文字與逐條來源（`npm run build-docs` 由資料檔產生，不要手改）
+- `docs/天體資料與來源.md`：所有天體的數據、文字與逐條來源與原文（`npm run build-docs` 產生，不要手改；`npm run check-sources` 上網確認原文還在）
 - `docs/設計理念.md`：整體構想、五排攤位、星座與裝置的設計說明
 
 ## 素材授權

@@ -91,7 +91,7 @@ export function createVoyageMode({ space, camera, rig, bodies, cfg, comfort, onC
     space.scene.add(content);
     const total = segs.length * cfg.segmentLength;
     let n = 0;
-    hud.note(targetId === 'moon' ? '' : '示意航線：假設行星剛好排在同一方向');
+    hud.note('示意航線：行星的排列、距離與大小都已簡化');
     const movers = [];
     // Bodies passed on the way (closer than the target), small, off to the sides. Stars and
     // galaxies in other directions are not passed: a ring marks their distance instead.

@@ -28,7 +28,8 @@
     "build-textures": "node scripts/build-textures.mjs",
     "plan-walk": "node scripts/plan-walk.mjs",
     "live-test": "node scripts/live-test.mjs",
-    "build-docs": "node scripts/build-docs.mjs"
+    "build-docs": "node scripts/build-docs.mjs",
+    "check-sources": "node scripts/check-sources.mjs"
   },
   "dependencies": {
     "three": "^0.169.0",

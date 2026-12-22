@@ -1,11 +1,12 @@
 import fs from 'node:fs';
+import { PAGES, EVIDENCE } from './evidence.mjs';
 import { projectConstellation } from '../src/data/constellations.js';
 
 // Checks that the numbers and positions agree with each other (no browser needed):
 // derived distances, analogies, booth order, scale-walk distances and star charts.
 //   npm run verify-data
 const read = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
-const { bodies, constants: C, sources, rows } = read('src/data/bodies.json');
+const { bodies, constants: C, rows } = read('src/data/bodies.json');
 const decor = read('src/data/decor.json');
 const booth = read('src/config/booth-layout.json');
 const place = read('src/config/decor-layout.json');
@@ -19,7 +20,13 @@ const sunKm = (b) => (b.id === 'sun' ? 0 : b.distanceFromSunMkm ? b.distanceFrom
 // Distances
 for (const b of bodies) {
   if (b.measureApprox && b.id !== 'oort') check(near(b.measureKm, Math.abs(sunKm(b) - C.auKm), 0.005), `${b.name} 測距＝與太陽距離相減（${(b.measureKm / 1e6).toFixed(1)} 百萬 km）`);
-  for (const s of [...(b.sources || []), b.myth?.source].filter(Boolean)) if (!sources[s]) check(false, `${b.name} 來源 ${s} 不存在`);
+}
+// Every card text and hotspot has evidence, and the card names exactly those sources.
+for (const b of bodies.filter((x) => x.row)) {
+  const e = EVIDENCE[b.id];
+  const urls = [e.size, e.dist, e.intro, e.point, e.note || []].flat().filter((s) => !s.startsWith('=')).map((s) => PAGES[s.split('~')[0]][1]);
+  const full = [e.size, e.dist, e.intro, e.point, e.poem, ...e.hot].every((l) => l?.length) && e.hot.length === b.hotspots.length && !!b.note === !!e.note;
+  check(full && [...new Set(urls)].join() === b.sources.join(), `${b.name} 每段文字都有來源`);
 }
 check(near((by.sun.diameterKm * 1000) / C.basketballScale.ratio, C.basketballScale.sunDiameterM, 0.005), '籃球比例：太陽 24 cm');
 check(near(C.lightSpeedKmPerS * 86400, by.voyager1.distance.km, 0.005), '航海家 1 號＝1 光日');

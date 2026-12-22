@@ -1,6 +1,6 @@
 import { makePanel } from '../ui/panel3d.js';
-import { formatKm, formatLength, formatDuration, formatLy, formatAU, formatYears } from '../ui/format.js';
-import { cardDistanceKm, measureKm, lightSeconds, basketballMeters } from '../data/bodyMath.js';
+import { formatKm, formatDuration, formatLy, formatAU, formatYears } from '../ui/format.js';
+import { cardDistanceKm, measureKm, lightSeconds } from '../data/bodyMath.js';
 
 // Human-readable numbers for one body (shared by the intro card, measure mode and explore).
 export function describeBody(b, bodies) {
@@ -22,27 +22,27 @@ export function describeBody(b, bodies) {
 
   const size = b.sizeText ? `大小：${b.sizeText}` : b.diameterKm != null ? `直徑：${b.diameterKm.toLocaleString('en-US')} km` : null;
   const mKm = measureKm(b, C);
-  const ball = `籃球比例（太陽＝籃球）下，離地球 ${formatLength(basketballMeters(mKm, C))}`;
   // Earth → body, as the measure line shows it (the card's planet distances are from the Sun).
   const measureText = b.distanceLy != null ? `約 ${formatLy(b.distanceLy)}` : `約 ${formatKm(mKm)}`;
   const lightText = b.distanceLy != null ? formatYears(b.distanceLy) : formatDuration(lightSeconds(mKm, C));
-  return { distance, light, size, ball, measureKm: mKm, measureText, lightText };
+  return { distance, light, size, measureKm: mKm, measureText, lightText };
 }
 
 // The intro card (Stage 2): name, type, size, distance, light time, plain-language
-// intro with an analogy, myth-busting, sources and 〔測距〕〔啟航〕〔關閉〕.
+// one-line intro, one highlight, sources and 〔測距〕〔啟航〕〔關閉〕.
 export function makeIntroCard(b, bodies) {
   const d = describeBody(b, bodies);
-  const src = (b.sources || []).map((k) => bodies.sources[k] || k);
+  const src = b.sources || [];
   const blocks = [
     { text: b.name, size: 78, weight: 700, color: '#ffffff', gap: 2 },
     { text: b.type, size: 40, color: '#7fd4ff', gap: 22 },
-    ...[d.size, d.distance, d.light, d.ball].filter(Boolean).map((t, k, arr) => ({ text: t, size: 37, color: '#cfe3ff', gap: k === arr.length - 1 ? 22 : 6 })),
-    { text: b.intro, size: 40, color: '#ffffff' },
-    { text: `💡 ${b.analogy}`, size: 38, color: '#ffe3a3' },
+    ...[d.size, d.distance, d.light].filter(Boolean).map((t, k, arr) => ({ text: t, size: 42, color: '#cfe3ff', gap: k === arr.length - 1 ? 22 : 6 })),
+    { text: b.intro, size: 46, color: '#ffffff' },
   ];
-  if (b.note) blocks.push({ text: `※ ${b.note}`, size: 37, color: '#ffb3c8', bg: 'rgba(90,20,50,0.55)' });
-  if (b.myth) blocks.push({ text: `迷思破解｜${b.myth.wrong}\n${b.myth.right}`.replace('\n', '　'), size: 37, color: '#ffffff', bg: 'rgba(25,70,60,0.75)' });
+  // One highlight per card: the myth if there is one, otherwise the analogy.
+  if (b.analogy) blocks.push({ text: `💡 ${b.analogy}`, size: 42, color: '#ffe3a3' });
+  if (b.note) blocks.push({ text: `※ ${b.note}`, size: 40, color: '#ffb3c8', bg: 'rgba(90,20,50,0.55)' });
+  if (b.myth) blocks.push({ text: `迷思破解｜${b.myth.wrong}　${b.myth.right}`, size: 42, color: '#ffffff', bg: 'rgba(25,70,60,0.75)' });
   blocks.push({ text: `來源：${[...new Set(src.map((u) => u.replace(/^https?:\/\/(www\.)?/, '').split('/')[0]))].join('、')}`, size: 28, color: '#8fa6cc' });
   return makePanel({
     width: 1.02,
