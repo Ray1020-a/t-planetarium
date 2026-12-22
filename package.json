@@ -27,7 +27,8 @@
     "fix-overlaps": "node scripts/fix-overlaps.mjs",
     "build-textures": "node scripts/build-textures.mjs",
     "plan-walk": "node scripts/plan-walk.mjs",
-    "live-test": "node scripts/live-test.mjs"
+    "live-test": "node scripts/live-test.mjs",
+    "build-docs": "node scripts/build-docs.mjs"
   },
   "dependencies": {
     "three": "^0.169.0",
