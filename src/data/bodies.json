@@ -61,7 +61,9 @@
     "polarisDistance": "https://cfa.harvard.edu/news/polaris-north-star",
     "betelgeuseSize": "https://arxiv.org/abs/2006.09837",
     "andromedaStars": "https://science.nasa.gov/missions/hubble/nasas-hubble-traces-hidden-history-of-andromeda-galaxy/",
-    "andromedaFuture": "https://www.esa.int/Science_Exploration/Space_Science/Hubble_and_Gaia_revisit_fate_of_our_galaxy"
+    "andromedaFuture": "https://www.esa.int/Science_Exploration/Space_Science/Hubble_and_Gaia_revisit_fate_of_our_galaxy",
+    "neptuneColor": "https://www.ox.ac.uk/news/2024-01-05-new-images-reveal-what-neptune-and-uranus-really-look-0",
+    "plutoMap": "https://science.nasa.gov/photojournal/pluto-color-map/"
   },
   "rows": [
     {
@@ -94,9 +96,10 @@
       "booth": false,
       "diameterKm": 12756,
       "distanceFromSunMkm": 149.6,
-      "texture": "2k_earth_daymap.jpg",
+      "texture": "earth",
       "source": "nssdc",
-      "tilt": 23.4
+      "tilt": 23.4,
+      "nightMap": "earth-night"
     },
     {
       "id": "moon",
@@ -104,7 +107,7 @@
       "row": 1,
       "type": "衛星",
       "form": "sphere",
-      "texture": "2k_moon.jpg",
+      "texture": "moon",
       "diameterKm": 3475,
       "distance": {
         "km": 384400,
@@ -116,7 +119,7 @@
       "hotspots": [
         {
           "title": "撞擊坑",
-          "text": "沒有大氣燒掉隕石，也沒有風雨侵蝕，幾十億年前的撞擊坑都還留著。",
+          "text": "沒有大氣燒掉隕石，也沒有風雨侵蝕，幾十億年前的撞擊坑都還留著。這裡的起伏來自真實的高度測量（加強 2.5 倍）。",
           "lat": -43,
           "lon": -11
         },
@@ -135,7 +138,8 @@
       ],
       "sources": [
         "nssdc"
-      ]
+      ],
+      "normalMap": "moon-normal"
     },
     {
       "id": "sun",
@@ -143,7 +147,7 @@
       "row": 1,
       "type": "恆星",
       "form": "star",
-      "texture": "2k_sun.jpg",
+      "texture": "sun",
       "color": "#ffb347",
       "diameterKm": 1392000,
       "distance": {
@@ -176,6 +180,12 @@
           "text": "你看到的太陽光是約 8 分 19 秒前離開太陽表面的。",
           "lat": 45,
           "lon": -100
+        },
+        {
+          "title": "太陽其實是白色的",
+          "text": "在太空裡看，太陽是白色的。這裡用橘色呈現，才看得出表面的紋理；傍晚的橘紅色，是地球大氣散射造成的。",
+          "lat": -8,
+          "lon": 75
         }
       ],
       "sources": [
@@ -190,7 +200,7 @@
       "row": 1,
       "type": "類地行星",
       "form": "sphere",
-      "texture": "2k_mercury.jpg",
+      "texture": "mercury",
       "diameterKm": 4879,
       "distance": {
         "km": 57900000,
@@ -224,7 +234,7 @@
       "row": 1,
       "type": "類地行星",
       "form": "sphere",
-      "texture": "2k_venus_atmosphere.jpg",
+      "texture": "venus",
       "diameterKm": 12104,
       "distance": {
         "km": 108200000,
@@ -265,7 +275,7 @@
       "row": 1,
       "type": "類地行星",
       "form": "sphere",
-      "texture": "2k_mars.jpg",
+      "texture": "mars",
       "diameterKm": 6792,
       "distance": {
         "km": 228000000,
@@ -324,9 +334,9 @@
       "hotspots": [
         {
           "title": "歐卡托坑的亮斑",
-          "text": "坑底的亮點是鹽類（碳酸鈉）沉積，可能來自地下的鹹水。",
+          "text": "坑底的亮點是鹽類（碳酸鈉）沉積，可能來自地下的鹹水。表面是曙光號拍的真實地圖。",
           "lat": 20,
-          "lon": -120
+          "lon": -119
         },
         {
           "title": "小行星帶",
@@ -342,7 +352,8 @@
         "ceres",
         "asteroidBelt",
         "myths"
-      ]
+      ],
+      "texture": "ceres"
     },
     {
       "id": "jupiter",
@@ -350,7 +361,7 @@
       "row": 2,
       "type": "類木行星",
       "form": "sphere",
-      "texture": "2k_jupiter.jpg",
+      "texture": "jupiter",
       "diameterKm": 142984,
       "distance": {
         "km": 778500000,
@@ -392,7 +403,7 @@
       "row": 2,
       "type": "類木行星",
       "form": "sphere",
-      "texture": "2k_saturn.jpg",
+      "texture": "saturn",
       "diameterKm": 120536,
       "distance": {
         "km": 1432000000,
@@ -404,7 +415,7 @@
         "innerKm": 74658,
         "outerKm": 136775,
         "thicknessM": 10,
-        "texture": "2k_saturn_ring_alpha.png",
+        "texture": "saturn-ring",
         "source": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/satringfact.html"
       },
       "intro": "土星以美麗的環聞名。環主要由冰塊和岩石碎片組成，非常寬，主環的厚度通常卻只有 10 公尺左右。",
@@ -437,7 +448,7 @@
       "row": 2,
       "type": "類木行星",
       "form": "sphere",
-      "texture": "2k_uranus.jpg",
+      "texture": "uranus",
       "diameterKm": 51118,
       "distance": {
         "km": 2867000000,
@@ -446,7 +457,7 @@
       "measureKm": 2717400000,
       "measureApprox": true,
       "tilt": 98,
-      "intro": "天王星是冰巨星，大氣中的甲烷讓它呈藍綠色。它的自轉軸幾乎躺平，像在軌道上滾動。",
+      "intro": "天王星是冰巨星，大氣中的甲烷讓它呈淡藍綠色。它的自轉軸幾乎躺平，像在軌道上滾動。",
       "analogy": "天王星是「躺著自轉」的行星，一個極區會連續 42 年面對太陽。",
       "hotspots": [
         {
@@ -472,7 +483,7 @@
       "row": 2,
       "type": "類木行星",
       "form": "sphere",
-      "texture": "2k_neptune.jpg",
+      "texture": "neptune",
       "diameterKm": 49528,
       "distance": {
         "km": 4515000000,
@@ -480,26 +491,38 @@
       },
       "measureKm": 4365400000,
       "measureApprox": true,
-      "intro": "海王星是離太陽最遠的行星，是用數學計算預測位置後才被望遠鏡找到的。它有太陽系最強的風。",
+      "intro": "海王星是離太陽最遠的行星，是用數學計算預測位置後才被望遠鏡找到的。它其實是淡淡的藍綠色，只比天王星藍一點。",
       "analogy": "如果太陽是一顆籃球，海王星在 778 公尺外，差不多是走路 10 分鐘的距離。",
       "hotspots": [
         {
           "title": "最強的風",
-          "text": "風速可超過每小時 2,000 公里，比音速還快。",
+          "text": "風速可超過每小時 2,000 公里，是太陽系已知最強的風，比音速還快。",
           "lat": 20,
           "lon": 30
         },
         {
           "title": "大暗斑",
-          "text": "航海家 2 號在 1989 年拍到、大到能裝進地球的風暴，後來消失了，所以現在的海王星上看不到它。",
-          "lat": -22,
-          "lon": -60
+          "text": "航海家 2 號在 1989 年拍到、大到能裝進地球的風暴。這張表面圖就是當年的樣子；1994 年哈伯望遠鏡再看時，它已經消失了。",
+          "lat": -21,
+          "lon": 13
+        },
+        {
+          "title": "真正的顏色",
+          "text": "常見的深藍色照片，是為了看清雲層而加強過的。2024 年的研究重新校正後發現，海王星和天王星的顏色其實很像。",
+          "lat": 35,
+          "lon": 80
         }
       ],
       "sources": [
-        "nssdc"
+        "nssdc",
+        "neptuneColor"
       ],
-      "tilt": 28.3
+      "tilt": 28.3,
+      "myth": {
+        "wrong": "海王星是深藍色的？",
+        "right": "深藍是加強過的照片。真正的海王星是淡藍綠色，只比天王星稍微藍一點。",
+        "source": "neptuneColor"
+      }
     },
     {
       "id": "pluto",
@@ -520,21 +543,28 @@
       "hotspots": [
         {
           "title": "愛心",
-          "text": "新視野號在 2015 年拍到的心形平原，主要是氮冰。（這顆模型的表面是示意圖）",
-          "lat": 20,
-          "lon": 180
+          "text": "新視野號在 2015 年拍到的心形平原，左半邊主要是氮冰。這是真實的照片地圖。",
+          "lat": 18,
+          "lon": 178
         },
         {
           "title": "為什麼不是行星？",
           "text": "它沒有清空自己軌道附近的其他天體，所以被歸為矮行星。",
           "lat": -30,
           "lon": 0
+        },
+        {
+          "title": "沒有人看過的南方",
+          "text": "2015 年新視野號飛過時，南極一帶正值漫長的冬夜，沒有陽光可以拍照。所以地圖下方是一片單調的填色。",
+          "lat": -52,
+          "lon": 120
         }
       ],
       "sources": [
-        "nssdc"
+        "nssdc",
+        "plutoMap"
       ],
-      "illustration": "pluto"
+      "texture": "pluto"
     },
     {
       "id": "halley",
@@ -562,11 +592,11 @@
       "hotspots": [
         {
           "title": "彗尾方向",
-          "text": "彗尾永遠指向背對太陽的方向。這裡的太陽在你的右手邊遠方。",
+          "text": "藍色的直尾是被太陽風帶走的氣體，黃白色的彎尾是被光壓推開的塵埃。兩條都背向太陽，這裡的太陽在你的右手邊遠方。",
           "pos": [
             -1.5,
-            -0.38,
-            -0.45
+            0.38,
+            -0.42
           ]
         },
         {

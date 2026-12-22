@@ -3,6 +3,11 @@
   "model": "/local-assets/tschool.glb",
   "eyeHeight": 1.6,
   "walkSpeed": 2.2,
+  "bloom": {
+    "note": "發光效果 [強度, 亮度門檻]，只用於電腦版",
+    "space": [0.75, 0.8],
+    "school": [0.34, 0.9]
+  },
   "lighting": {
     "exposure": 1.35,
     "background": "#04050d",
@@ -17,8 +22,9 @@
     ],
     "fixtureGlow": "#3f6fe0",
     "fixtureGlowIntensity": 0.4,
-    "nightSkyTexture": "textures/solarsystemscope/2k_stars_milky_way.jpg",
-    "nightSkyTint": "#34407a",
+    "nightSkyTexture": "textures/planets/4k/ceiling.webp",
+    "nightSkyTint": "#7d8fd6",
+    "nightSkyGain": 1.6,
     "nightSkyTileM": 9,
     "nightSkyMeshes": [
       "ceiling0",

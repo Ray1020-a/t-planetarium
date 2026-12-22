@@ -42,7 +42,7 @@ npm run dev
 1. **攤位**（協作坊，從講台往後 5 排、22 個天體）：點天體或名牌開介紹卡；〔與地球比大小〕切換真實比例對照。
 2. **測距**：牆面 1.5 秒淡到 10%、換成星空，從教室（地球）拉一條光線到目標。〔真實比例〕照籃球比例真的延伸（太遠就標「還要再往前 ○」），〔對數比例〕把 22 個天體放在同一把每格 ×10 的尺上。
 3. **啟航**：倒數 3 秒後直線飛行 7 秒（太陽系外分段跳躍），顯示已飛行距離、光要走多久、等效速度；經過航海家 1 號時提示「人類目前最遠只到這裡」。
-4. **近看**：天體放大，站在周圍的透明平台上，點圓圈瞬移換角度，點黃色光點看熱點說明；旁邊有同比例地球；恆星與星系顯示「你現在看到的光是 ○ 年前出發的」。〔返航〕飛回攤位。
+4. **近看**：天體放大，站在周圍的透明平台上，點圓圈瞬移換角度，點黃色光點看熱點說明；旁邊有同比例地球；恆星與星系顯示「你現在看到的光是 ○ 年前出發的」。〔返航〕飛回攤位。抵達時浮現天體名稱與一句詩文，〔星與文〕可再讀一次（內容在 `src/data/culture.json`）。
 5. **紀錄**：攤位停留時間、介紹卡/測距/啟航/近看/熱點次數、總參觀時間，只存在本機瀏覽器（localStorage），開始畫面〔匯出 CSV〕。
 
 VR（Quest）：扳機＝點擊或對地板瞬移（只用瞬移移動）；B／Y＝回上一步；左手握把開關效能面板；右手握把開關音樂。
@@ -63,6 +63,8 @@ npm run plan-decor     # 依取樣算出星軌路徑、星座、吊飾位置 →
 npm run plan-booths    # 協作坊 22 個攤位的排位 → booth-layout.json
 npm run fit-decor      # 用真實模型檢查裝置與攤位穿模、貼合天花板／地板 → decor-fit.json，並複查
 npm run shoot-app      # 從固定機位截圖到 screenshots/decor/
+npm run plan-walk      # 算出身體放得下、走得到的 10 公分格 → walk-map.json，並檢查星軌與攤位都走得到
+npm run build-textures # 由 local-assets/textures/ 的原圖重建 2k／4k／8k 貼圖與亮星資料
 npm run build-font     # 新增中文字後重建開源字型子集（需先把 Noto Sans TC 放到 local-assets/fonts/，見 scripts/build-font.mjs）
 ```
 
@@ -80,6 +82,7 @@ npm run dev:https      # 區網 HTTPS（自簽憑證），Quest 瀏覽器開 Net
 npm run dev            # 另開終端機
 # 測試瀏覽器用顯示卡繪圖（Direct3D 11）；沒有顯示卡時先設定環境變數 SOFTWARE_GL=1
 npm run e2e            # 桌機完整流程（攤位→介紹卡→比大小→測距→啟航→近看→返航→CSV），截圖到 screenshots/flow/
+npm run live-test      # 用 Edge 以真的滑鼠鍵盤、真實時間操作並量每一步的流暢度（tutorial｜tour｜visit｜far，一次一段）
 npm run shoot-vr       # 模擬 Quest 3 的 VR 截圖到 screenshots/vr/
 npm run shoot-explore  # 22 個天體的近看畫面逐一截圖到 screenshots/explore/，並檢查抵達與返航
 npm run shoot-cards    # 22 張介紹卡逐一截圖到 screenshots/cards/，檢查有沒有卡進牆或柱子
@@ -89,6 +92,8 @@ npm run fix-overlaps   # 換模型後重跑：找出模型中同平面重疊的�
 npm run check-music    # 用電腦上的 Edge 播放自備音檔並量測輸出響度
 npm run verify-data    # 不需開伺服器：核對距離換算、攤位順序、比例步道實際距離、星座方向
 ```
+
+網址參數：`?nobloom` 關閉電腦版的發光效果（變慢時程式也會自動關）；`?hooks` 給 live-test 用。`fit-decor` 會改寫設定檔並讓頁面重新載入，不要和其他測試同時跑。
 
 ## 分析工具（Stage 0）
 

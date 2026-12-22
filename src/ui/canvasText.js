@@ -5,11 +5,17 @@ import * as THREE from 'three';
 // uses it, so desktop and Quest render identical text regardless of installed fonts.
 export const FONT_NAME = 'Planetarium Noto Sans TC';
 export const FONT_FAMILY = `"${FONT_NAME}", sans-serif`;
+// Noto Serif TC (OFL 1.1) for poems and names on arrival; holds only the characters used there.
+export const SERIF_NAME = 'Planetarium Noto Serif TC';
+export const SERIF_FAMILY = `"${SERIF_NAME}", ${FONT_FAMILY}`;
 
 // Canvas text does not wait for web fonts: load both weights before drawing any label.
 export async function loadFonts() {
   try {
-    await Promise.all([500, 700].map((w) => document.fonts.load(`${w} 48px "${FONT_NAME}"`, '天文館')));
+    await Promise.all([
+      ...[500, 700].map((w) => document.fonts.load(`${w} 48px "${FONT_NAME}"`, '天文館')),
+      ...[500, 700].map((w) => document.fonts.load(`${w} 48px "${SERIF_NAME}"`, '月')),
+    ]);
   } catch (err) {
     console.warn('字型載入失敗，改用系統字型', err);
   }
@@ -42,10 +48,12 @@ export function makeTextTexture(lines, { width = 1024, padding = 48, lineGap = 0
   g.textAlign = align;
   const x = align === 'center' ? width / 2 : padding;
   lines.forEach((l, k) => {
-    g.font = `${l.weight || 500} ${l.size}px ${FONT_FAMILY}`;
+    const family = l.serif ? SERIF_FAMILY : FONT_FAMILY;
+    g.letterSpacing = l.spacing ? `${l.spacing}px` : '0px';
+    g.font = `${l.weight || 500} ${l.size}px ${family}`;
     const avail = width - padding * 2;
     const measured = g.measureText(l.text).width;
-    if (measured > avail) g.font = `${l.weight || 500} ${Math.floor((l.size * avail) / measured)}px ${FONT_FAMILY}`;
+    if (measured > avail) g.font = `${l.weight || 500} ${Math.floor((l.size * avail) / measured)}px ${family}`;
     g.fillStyle = l.color || '#ffffff';
     if (l.glow) {
       g.shadowColor = l.glow;
@@ -53,6 +61,8 @@ export function makeTextTexture(lines, { width = 1024, padding = 48, lineGap = 0
     } else {
       g.shadowBlur = 0;
     }
+    // `halo`: a dense dark outline glow, for text over bright pictures.
+    if (l.halo) for (const blur of [0.7, 0.4, 0.2]) (g.shadowColor = 'rgba(0,0,0,0.95)'), (g.shadowBlur = l.size * blur), g.fillText(l.text, x, y + heights[k] / 2);
     g.fillText(l.text, x, y + heights[k] / 2);
     y += heights[k];
   });

@@ -23,7 +23,9 @@ async function worker(list) {
       a.placeAt(id);
       a.clickObject(`plate-${id}`);
       a.clickIn(id, 'voyage');
+      await a.largeMaps(id);
       await a.advance(1.8, 0.1);
+      await a.advance(8, 0.1); // the title has faded
     }, id);
     await page.screenshot({ path: `${OUT}/${id}.png` });
     const ok = await page.evaluate(async () => {

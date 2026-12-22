@@ -1,16 +1,17 @@
 import * as THREE from 'three';
-import { popIn } from '../ui/tween.js';
+import { popIn, tween } from '../ui/tween.js';
+import { SUN_DIR } from '../scene/planetShading.js';
 import { makeBodyModel, latLonToVec } from '../booths/bodyModels.js';
-import { makeBody } from '../scene/decor/fixtures.js';
+import { loadLargeTexture } from '../scene/textures.js';
 import { makePanel, placeInFront } from '../ui/panel3d.js';
-import { makeLabelSprite } from '../ui/canvasText.js';
+import { makeLabelSprite, makeTextPanel } from '../ui/canvasText.js';
 import { formatYears, formatLength } from '../ui/format.js';
 import { sizeKm } from '../data/bodyMath.js';
 
 // Explore mode (Stage 5): the body enlarged to a close-up scale, a transparent viewing
 // platform around it (teleport points), 2–4 info hotspots, an Earth thumbnail at the
 // same scale, and a console with 〔返航〕. Lives in the space scene.
-export function createExploreMode({ space, camera, rig, bodies, cfg, interaction, desktop, onReturn, onHotspot, onSpot }) {
+export function createExploreMode({ space, camera, rig, bodies, cfg, interaction, desktop, onReturn, onHotspot, onSpot, culture, upload = () => {}, isQuiet = () => false }) {
   const C = bodies.constants;
   const byId = Object.fromEntries(bodies.bodies.map((b) => [b.id, b]));
   let cur = null;
@@ -26,6 +27,31 @@ export function createExploreMode({ space, camera, rig, bodies, cfg, interaction
     return { R, Rp };
   }
 
+  // Large maps for the close-up, fetched ahead (when the intro card opens). Only the last
+  // two bodies are kept in memory.
+  const large = new Map();
+  function preload(id) {
+    if (!large.has(id)) {
+      const body = byId[id];
+      const slots = [['map', body.texture], ['normalMap', body.normalMap]].filter(([, n]) => n);
+      const e = { maps: null };
+      e.ready = Promise.all(slots.map(([, n]) => loadLargeTexture(n))).then((list) => (e.maps = Object.fromEntries(slots.map(([s], k) => [s, list[k]]).filter(([, t]) => t))));
+      large.set(id, e);
+      for (const old of large.keys()) {
+        if (large.size <= 2) break;
+        if (old === id || old === cur?.id) continue;
+        const o = large.get(old);
+        large.delete(old);
+        o.ready.then(() => Object.values(o.maps).forEach((t) => (t.dispose(), t.image?.close?.())));
+      }
+    }
+    return large.get(id).ready;
+  }
+  // Sends finished maps to the graphics card; called while the view is black.
+  function uploadLarge(id) {
+    for (const t of Object.values(large.get(id)?.maps || {})) upload(t);
+  }
+
   function enter(id, center) {
     exit();
     const body = byId[id];
@@ -36,8 +62,10 @@ export function createExploreMode({ space, camera, rig, bodies, cfg, interaction
     space.scene.add(group);
 
     const model = makeBodyModel(body, R, { lit: body.form === 'sphere' });
+    space.setPlace(body);
     group.add(model.object);
-    if (body.form === 'comet') model.setSunDirection(space.sunDirection.clone());
+    preload(id).then((maps) => cur?.id === id && model.setMaps?.(maps));
+    if (body.form === 'comet') model.setSunDirection(SUN_DIR.clone());
 
     // Platform: a transparent ring at the visitor's feet, the body at eye level.
     const W = cfg.platformWidth;
@@ -107,7 +135,7 @@ export function createExploreMode({ space, camera, rig, bodies, cfg, interaction
         parent.add(m);
         pin.position.y += r + 0.34;
       }
-      const entry = { pin, upright, halo, onSurface, dir: p.clone().normalize(), hot: false };
+      const entry = { pin, upright, halo, label, onSurface, dir: p.clone().normalize(), hot: false };
       pin.userData.onHover = (on) => (entry.hot = on);
       hotspots.push(entry);
       interaction.add(pin, () => showInfo(h));
@@ -121,7 +149,7 @@ export function createExploreMode({ space, camera, rig, bodies, cfg, interaction
         hotspots.forEach((h, k) => {
           if (!h.onSurface) return;
           const z = h.dir.clone().applyAxisAngle(Y, a).applyQuaternion(model.frame.quaternion).z;
-          score += k === 0 ? 4 * z : (z > 0.5 ? 0.5 : 0) + 0.2 * z;
+          score += k === 0 ? 14 * z : (z > 0.5 ? 0.5 : 0) + 0.2 * z;
         });
         if (score > bestScore) (bestScore = score), (spinBase = a);
       }
@@ -144,6 +172,7 @@ export function createExploreMode({ space, camera, rig, bodies, cfg, interaction
       group.add(s);
     }
 
+    const extras = [];
     // Earth thumbnail at the same scale, on a small stand beside the start point.
     const start = new THREE.Vector3(0, floorY, Rp);
     const thumb = new THREE.Group();
@@ -164,7 +193,9 @@ export function createExploreMode({ space, camera, rig, bodies, cfg, interaction
       if (er > 1.2) text = `照這個比例，地球直徑有 ${formatLength(er * 2)}，比整個平台還大`;
       else if (er < 0.002) text = `照這個比例，地球小到看不見`;
       else {
-        const e = makeBody(byId.earth, er, { segments: 32 });
+        const globe = makeBodyModel(byId.earth, er, { lit: true });
+        const e = globe.object;
+        extras.push(globe);
         text = `同比例的地球（直徑 ${formatLength(er * 2)}）`;
         beside = er > 0.4;
         if (beside) {
@@ -198,13 +229,17 @@ export function createExploreMode({ space, camera, rig, bodies, cfg, interaction
         { text: `${body.name}・近看`, size: 54, weight: 700, color: '#ffffff', gap: 10 },
         { text: '點黃色光點看說明，點地面圓圈換角度', size: 36, color: '#cfe3ff' },
       ],
-      buttons: [{ id: 'return', label: '返航', primary: true }],
+      buttons: [
+        ...(culture[id] ? [{ id: 'poem', label: '星與文' }] : []),
+        { id: 'return', label: '返航', primary: true },
+      ],
     });
     consolePanel.group.position.set(-0.8, floorY + 1.08, Rp - 1.35);
     consolePanel.group.rotation.set(-0.36, 0.5, 0, 'YXZ');
     consolePanel.group.renderOrder = 15; // in front of hotspot labels
     station.add(consolePanel.group);
     interaction.add(consolePanel.buttons.return, () => onReturn(id));
+    if (culture[id]) interaction.add(consolePanel.buttons.poem, () => showPoem(id));
 
     // Movement: teleport on the platform (VR) and WASD inside the ring (desktop).
     interaction.setTeleport({ surfaces: [platform] });
@@ -214,16 +249,63 @@ export function createExploreMode({ space, camera, rig, bodies, cfg, interaction
       return r > Rp - W / 2 + 0.25 && r < Rp + W / 2 - 0.25;
     });
 
-    cur = { consolePanel, id, group, model, hotspots, spinBase, station, center, showConsole: true, info: null, start: start.clone().add(center), body };
+    cur = { extras, consolePanel, id, group, model, hotspots, spinBase, station, center, showConsole: true, info: null, start: start.clone().add(center), body };
     return { spawn: cur.start, look: center.clone() };
   }
 
+  // Name and line of poetry on arrival: floats up in front of the visitor, then fades.
+  function showTitle() {
+    const c = culture[cur.id];
+    if (!c || isQuiet()) return;
+    const m = makeTextPanel(
+      [
+        { text: cur.body.name, size: 150, weight: 700, serif: true, spacing: 30, color: '#ffffff', halo: true },
+        { text: c.quote, size: 78, weight: 500, serif: true, spacing: 6, color: '#ffe9c4', halo: true },
+        { text: c.from, size: 44, serif: true, spacing: 4, color: '#b9cbea', halo: true },
+      ],
+      1.7,
+      { width: 1800, padding: 90, lineGap: 0.42 }
+    );
+    placeInFront(m, camera, 1.7, -0.06);
+    m.material.depthTest = false;
+    m.material.opacity = 0;
+    m.renderOrder = 18;
+    space.scene.add(m);
+    const y = m.position.y;
+    const stops = [
+      tween(1.4, (e) => ((m.material.opacity = e), (m.position.y = y - 0.05 * (1 - e))), { delay: 0.5 }),
+      tween(1.2, (e) => e > 0 && (m.material.opacity = 1 - e), { delay: 5.5, done: () => removeTitle() }),
+    ];
+    cur.title = { m, stops };
+    for (const h of cur.hotspots) h.label.visible = false; // they would run through the poem
+  }
+  function removeTitle() {
+    if (!cur?.title) return;
+    const { m, stops } = cur.title;
+    cur.title = null;
+    for (const h of cur.hotspots) (h.label.visible = true), popIn(h.label);
+    stops.forEach((s) => s());
+    space.scene.remove(m);
+    m.material.map.dispose();
+    m.material.dispose();
+    m.geometry.dispose();
+  }
+
+  function showPoem(id) {
+    const c = culture[id];
+    showInfo({ title: '星與文', text: c.note, quote: c.quote, from: c.from });
+  }
   function showInfo(h) {
     closeInfo();
+    removeTitle();
     const p = makePanel({
       width: 0.86,
-      accent: h.easterEgg ? '#ffd25a' : '#7fd4ff',
-      blocks: [
+      accent: h.easterEgg ? '#ffd25a' : h.quote ? '#ffe0ac' : '#7fd4ff',
+      blocks: h.quote ? [
+        { text: h.quote, size: 62, weight: 700, serif: true, color: '#ffe9c4', gap: 10 },
+        { text: h.from, size: 38, serif: true, color: '#b9cbea', gap: 26 },
+        { text: h.text, size: 40, color: '#e6eeff' },
+      ] : [
         { text: `${h.easterEgg ? '★ 彩蛋｜' : ''}${h.title}`, size: 56, weight: 700, color: '#ffffff' },
         { text: h.text, size: 42, color: '#e6eeff' },
       ],
@@ -250,14 +332,20 @@ export function createExploreMode({ space, camera, rig, bodies, cfg, interaction
   function exit() {
     if (!cur) return;
     closeInfo();
+    removeTitle();
     interaction.remove(cur.group);
     space.scene.remove(cur.group);
+    disposeTree(cur.group);
+    space.setPlace(null);
     cur = null;
   }
 
   return {
     enter,
     exit,
+    preload,
+    uploadLarge,
+    showTitle,
     dims,
     showConsole(v) {
       if (!cur) return;
@@ -287,6 +375,7 @@ export function createExploreMode({ space, camera, rig, bodies, cfg, interaction
       cur.t0 ??= t;
       const age = t - cur.t0;
       cur.model.update(age * 0.5);
+      for (const e of cur.extras) e.update(age * 0.5);
       camera.getWorldPosition(eye);
       // Ring angle of the visitor (0 = start point).
       const at = Math.atan2(eye.x - cur.center.x, eye.z - cur.center.z);
@@ -314,4 +403,14 @@ export function createExploreMode({ space, camera, rig, bodies, cfg, interaction
       }
     },
   };
+}
+
+// Frees what a visit created: geometry and drawn text. Shared pictures (planet maps, glows)
+// stay; the materials are small and share their compiled programs.
+export function disposeTree(root) {
+  root.traverse((o) => {
+    o.geometry?.dispose();
+    for (const m of [o.material].flat()) if (m?.isSpriteMaterial && m.map?.isCanvasTexture && !m.map.userData.shared) m.map.dispose(), m.dispose();
+    o.userData.dispose?.();
+  });
 }

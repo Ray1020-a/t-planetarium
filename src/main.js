@@ -1,13 +1,17 @@
 import * as THREE from 'three';
 import sceneConfig from './config/scene.json';
 import layout from './config/layout.json';
+import walkMap from './config/walk-map.json';
 import decorLayout from './config/decor-layout.json';
 import boothLayout from './config/booth-layout.json';
 import decorFit from './config/decor-fit.json';
 import decorContent from './data/decor.json';
 import bodies from './data/bodies.json';
+import culture from './data/culture.json';
 import { loadFonts, makeLabelSprite } from './ui/canvasText.js';
-import { texturesReady } from './scene/textures.js';
+import { texturesReady, isStandalone } from './scene/textures.js';
+import { createBloom } from './scene/bloom.js';
+import { makeBodyModel } from './booths/bodyModels.js';
 import { loadSchool } from './scene/loadSchool.js';
 import { applyHiddenNodes } from './scene/hiddenNodes.js';
 import { createFloorMap } from './scene/floorMap.js';
@@ -15,13 +19,13 @@ import { applyPlanetariumLighting } from './scene/planetariumLighting.js';
 import { mergeStatic } from './scene/mergeStatic.js';
 import { buildDecor } from './scene/decor/buildDecor.js';
 import { applyExhibitEnvironment } from './scene/decor/fixtures.js';
-import { tween, popIn, updateTweens } from './ui/tween.js';
+import { tween, popIn, updateTweens, easeInOut } from './ui/tween.js';
 import { buildBooths } from './booths/buildBooths.js';
 import { makeIntroCard } from './booths/introCard.js';
 import { createMeasureMode } from './modes/measure.js';
 import { createSpaceScene } from './modes/space.js';
 import { createVoyageMode } from './modes/voyage.js';
-import { createExploreMode } from './modes/explore.js';
+import { createExploreMode, disposeTree } from './modes/explore.js';
 import { measureKm } from './data/bodyMath.js';
 import { createDesktopControls } from './ui/desktopControls.js';
 import { createInteraction } from './ui/interaction.js';
@@ -30,6 +34,7 @@ import { placeInFront } from './ui/panel3d.js';
 import { setupXR } from './xr/setupXR.js';
 import { createComfort, createSchoolFader } from './xr/comfort.js';
 import { createBgm } from './audio/bgm.js';
+import { createSfx } from './audio/sfx.js';
 import { createGuide } from './guide/guide.js';
 import { createLogger, ID_PATTERN } from './logging/logger.js';
 
@@ -59,7 +64,7 @@ const rig = new THREE.Group();
 rig.name = 'player-rig';
 rig.add(camera);
 school.add(rig);
-const floorMap = createFloorMap(layout);
+const floorMap = createFloorMap(layout, walkMap);
 const floorY = floorMap.floorY;
 const eyeHeight = sceneConfig.eyeHeight;
 camera.position.set(0, eyeHeight, 0);
@@ -76,13 +81,17 @@ if (xrEmu) {
 setupXR({ renderer, camera, eyeHeight });
 const debugPanel = createDebugPanel(renderer, () => activeScene);
 const schoolWalk = (x, z) => floorMap.isWalkable(x, z) && !booths?.blocks(x, z) && !decor?.blocks(x, z);
+// Standing somewhere too tight (the end of the guided trail, beside a shelf): slide out of it.
+schoolWalk.rescue = (x, z) => floorMap.nearestFree(x, z, schoolWalk);
 const desktop = createDesktopControls({ camera, rig, domElement: renderer.domElement, walkable: schoolWalk, speed: sceneConfig.walkSpeed });
-const interaction = createInteraction({ renderer, camera, rig, desktop, getScene: () => activeScene, crosshair: $('crosshair'), onBack: () => goBack() });
+const interaction = createInteraction({ renderer, camera, rig, desktop, getScene: () => activeScene, crosshair: $('crosshair'), onBack: () => goBack(), onFeedback: (kind) => sound(kind) });
 const schoolTeleport = { floorY, test: (p) => schoolWalk(p.x, p.z) };
 interaction.setTeleport(schoolTeleport);
 const comfort = createComfort(camera);
 const logger = createLogger();
 let comfortMode = false;
+const sfx = createSfx({ level: () => (bgm.muted ? 0 : 0.35 + bgm.volume * 0.9) });
+const sound = (name) => !shotMode && sfx.play(name);
 
 function switchScene(target) {
   if (activeScene === target) return;
@@ -147,6 +156,7 @@ function openCard(id) {
   const same = card?.id === id;
   closeCard();
   if (same) return; // clicking the same body again closes its card
+  explore.preload(id); // large maps, in case the visitor flies there
   const panel = makeIntroCard(bodies.bodies.find((x) => x.id === id), bodies);
   // Left of the booth, or right where a column/wall is in the way (plan-booths: cardSide).
   const booth = booths.booths.get(id);
@@ -160,8 +170,51 @@ function openCard(id) {
   interaction.add(panel.buttons.measure, () => startMeasure(id));
   interaction.add(panel.buttons.voyage, () => startVoyage(id));
   interaction.add(panel.buttons.close, closeCard);
-  card = { id, panel, stopPop: popIn(panel.group) };
+  card = { id, panel };
+  turnToCard();
+  card.stopPop = popIn(panel.group);
   logger.begin('card', bodyName(id), 'card');
+}
+
+// Desktop: turns the view just enough to show the body and its card together. Never in VR,
+// where only the visitor's own head turns the view.
+function turnToCard() {
+  if (renderer.xr.isPresenting || guide.kind === 'tour') return;
+  const { group, width, height } = card.panel;
+  group.updateWorldMatrix(true, false);
+  camera.updateMatrixWorld();
+  const eye = camera.getWorldPosition(new THREE.Vector3());
+  const now = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
+  const angles = (p) => {
+    const d = p.sub(eye);
+    const yaw = Math.atan2(-d.x, -d.z) - now.y;
+    return [Math.atan2(Math.sin(yaw), Math.cos(yaw)), Math.atan2(d.y, Math.hypot(d.x, d.z)) - now.x];
+  };
+  const pts = [[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([x, y]) => angles(group.localToWorld(new THREE.Vector3((x * width) / 2, (y * height) / 2, 0))));
+  const model = booths.booths.get(card.id).holder.getWorldPosition(new THREE.Vector3());
+  const fit = (k, half) => {
+    const lo = Math.min(...pts.map((p) => p[k])), hi = Math.max(...pts.map((p) => p[k]));
+    const turn = hi - lo > 2 * half ? (lo + hi) / 2 : hi > half ? hi - half : lo < -half ? lo + half : 0;
+    return turn;
+  };
+  const vHalf = THREE.MathUtils.degToRad(camera.fov / 2);
+  const hHalf = Math.atan(Math.tan(vHalf) * camera.aspect);
+  let yaw = fit(0, hHalf * 0.9);
+  // Not so far that the body itself leaves the view.
+  const m = angles(model)[0];
+  yaw = THREE.MathUtils.clamp(yaw, m - hHalf * 0.86, m + hHalf * 0.86);
+  const pitch = fit(1, vHalf * 0.92);
+  if (Math.abs(yaw) + Math.abs(pitch) < 0.02) return;
+  let last = 0;
+  const e = new THREE.Euler(0, 0, 0, 'YXZ');
+  // Adds small steps to wherever the mouse is looking meanwhile.
+  tween(0.55, (p) => {
+    e.setFromQuaternion(camera.quaternion);
+    e.y += yaw * (p - last);
+    e.x += pitch * (p - last);
+    last = p;
+    camera.quaternion.setFromEuler(e);
+  }, { ease: easeInOut });
 }
 
 // Moves the visitor (only ever while the view is black).
@@ -228,6 +281,7 @@ const wait = (sec) => new Promise((r) => waiters.push({ at: appTime + sec, r }))
 
 async function countdown() {
   for (let n = sceneConfig.voyage.countdownSeconds; n >= 1; n--) {
+    sound('count');
     const s = new THREE.Group();
     const num = makeLabelSprite(String(n), 0.6, { glow: '#ff9a3d', color: '#ffe3a3', size: 200 });
     const cap = makeLabelSprite('啟航倒數', 0.16, { glow: '#7a3d00', color: '#ffe3a3' });
@@ -258,6 +312,7 @@ async function startVoyage(id) {
   desktop.setWalkable(null);
   // The destination is built before departure, at the end of the flight path, so it
   // grows ahead during the flight.
+  explore.preload(id);
   const { Rp } = explore.dims(id);
   const segs = voyage.planSegments(measureKm(bodies.bodies.find((b) => b.id === id), bodies.constants));
   const endZ = comfortMode ? 0 : -segs.length * sceneConfig.voyage.segmentLength;
@@ -267,6 +322,7 @@ async function startVoyage(id) {
     await comfort.fadeOut(0.5);
     if (fromMeasure) await measure.end({ instant: true });
     showExhibits(true);
+    explore.uploadLarge(id);
     switchScene(space.scene);
     const pose = explore.enter(id, center);
     rig.rotation.y = 0;
@@ -279,10 +335,12 @@ async function startVoyage(id) {
     await comfort.fadeOut(0.3);
     if (fromMeasure) await measure.end({ instant: true });
     showExhibits(true);
+    explore.uploadLarge(id);
     switchScene(space.scene);
     if (!renderer.xr.isPresenting) camera.rotation.set(0, 0, 0);
     const pose = explore.enter(id, center);
     const flying = voyage.fly({ targetId: id });
+    sound('launch');
     await comfort.fadeIn(0.3);
     const { content } = await flying;
     voyageContent = content;
@@ -293,6 +351,8 @@ async function startVoyage(id) {
   logger.end('voyage');
   logger.begin('explore', name, 'explore');
   mode = 'explore';
+  sound('arrive');
+  explore.showTitle();
   interaction.setEnabled(true);
   busy = false;
 }
@@ -305,14 +365,16 @@ async function returnHome(id) {
   desktop.setWalkable(null);
   mode = 'voyage';
   explore.exit();
-  if (voyageContent) space.scene.remove(voyageContent), (voyageContent = null);
+  if (voyageContent) space.scene.remove(voyageContent), disposeTree(voyageContent), (voyageContent = null);
   if (!comfortMode) {
     await comfort.fadeOut(0.3);
     if (!renderer.xr.isPresenting) camera.rotation.set(0, 0, 0);
     const flying = voyage.fly({ targetId: id, reverse: true });
+    sound('launch');
     await comfort.fadeIn(0.3);
     const { content } = await flying;
     space.scene.remove(content);
+    disposeTree(content);
   }
   await comfort.fadeOut(0.4);
   // Back in front of the booth we left from.
@@ -330,6 +392,7 @@ async function returnHome(id) {
 async function jumpTo(point) {
   if (busy) return;
   busy = true;
+  sound('step');
   await comfort.fadeOut(0.15);
   interaction.teleportTo(point);
   rig.updateMatrixWorld(true);
@@ -341,12 +404,13 @@ async function jumpTo(point) {
 // One "back" for every situation (Q on desktop, B / Y in VR): skip a flight, close what is
 // open, or leave the current mode.
 async function goBack() {
-  if (guide.kind === 'tour') return; // its panel has its own buttons
+  if (guide.kind === 'tour') return guide.stop(); // also between two sentences, when there is no panel
   if (voyage?.active) {
     await comfort.fadeOut(0.2);
     return voyage.skip();
   }
   if (busy) return;
+  if (card || mode !== 'school') sound('close');
   if (mode === 'explore') return explore.closeInfo() || returnHome(explore.id);
   if (mode === 'measure') return endMeasure(measure.id);
   if (card) return closeCard();
@@ -355,7 +419,8 @@ async function goBack() {
 // What can be done right now (desktop, bottom left).
 function updateHint() {
   let text = '';
-  if (guide.kind) text = '';
+  if (guide.kind === 'tour') text = guide.paused ? '導覽暫停中　空白鍵 繼續　Q 結束導覽' : '自動導覽中　空白鍵 暫停　→ 下一句　Q 結束導覽';
+  else if (guide.kind) text = '';
   else if (voyage?.active) text = 'Q 略過飛行';
   else if (busy) text = '';
   else if (mode === 'explore') text = explore.infoOpen ? 'Q 關閉說明' : '點黃色光點看說明　A／D 沿平台走　Q 返航';
@@ -588,15 +653,48 @@ function trackBooth() {
   if (best) logger.begin('booth', bodyName(best), 'booth');
 }
 
+// Draws the scene, then the glow of bright things (not in VR or on a headset: too costly).
+renderer.info.autoReset = false; // count the whole frame, glow included
+const bloom = isStandalone || params.has('nobloom') ? null : createBloom(renderer);
+let bloomOn = true;
+function drawFrame() {
+  renderer.info.reset();
+  renderer.render(activeScene, camera);
+  if (bloom && bloomOn && !renderer.xr.isPresenting) bloom.render(...(activeScene === space.scene ? sceneConfig.bloom.space : sceneConfig.bloom.school));
+}
+// A computer that can't keep up first loses the glow, then the extra resolution.
+let slow = 0;
+function adaptQuality(dt) {
+  if (shotMode || renderer.xr.isPresenting || document.hidden || !desktop.isLocked || busy) return;
+  slow = Math.max(0, slow + (dt > 1 / 40 ? dt : -dt));
+  if (slow < 3) return;
+  slow = 0;
+  if (bloomOn && bloom) bloomOn = false;
+  else if (renderer.getPixelRatio() > 1) renderer.setPixelRatio(1);
+}
+
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
   if (!testMode) tick(dt);
-  renderer.render(activeScene, camera);
+  drawFrame();
   debugPanel.update();
+  adaptQuality(dt);
 });
 
 // ---------- Load ----------
+// Draws everything in a scene once, off screen, whatever the view: sends all geometry to the
+// graphics card, so the first look around doesn't stutter.
+function warmUp(scene) {
+  const target = new THREE.WebGLRenderTarget(32, 32);
+  const culled = [];
+  scene.traverse((o) => o.frustumCulled && (culled.push(o), (o.frustumCulled = false)));
+  renderer.setRenderTarget(target);
+  renderer.render(scene, camera);
+  renderer.setRenderTarget(null);
+  for (const o of culled) o.frustumCulled = true;
+  target.dispose();
+}
 try {
   const fontsReady = loadFonts();
   const root = await loadSchool(sceneConfig.model, (f) => ($('loading').textContent = `載入校園模型中… ${Math.round(f * 100)}%`));
@@ -609,6 +707,7 @@ try {
   decor = buildDecor(decorLayout, decorContent, bodies, fit);
   school.add(decor.group);
   booths = buildBooths({
+    canStand: schoolWalk,
     boothLayout,
     bodies,
     cfg: sceneConfig.booths,
@@ -650,6 +749,9 @@ try {
     desktop,
     onReturn: returnHome,
     onSpot: jumpTo,
+    culture: culture.items,
+    upload: (t) => renderer.initTexture(t),
+    isQuiet: () => guide.kind === 'tour',
     onHotspot: (id, title) => logger.event('hotspot', `${bodyName(id)}／${title}`),
   });
 
@@ -666,7 +768,18 @@ try {
     renderer.compile(school, camera);
     schoolFader.set(1);
     renderer.compile(school, camera);
+    warmUp(school);
+    // One of each kind of body, so the first flight doesn't stop to compile. The materials
+    // are kept: that is what keeps their programs ready.
+    const samples = new THREE.Group();
+    for (const id of ['earth', 'moon', 'mercury', 'saturn', 'sun', 'sirius', 'ceres', 'halley', 'kuiper', 'voyager1', 'galactic-center', 'lmc', 'andromeda']) samples.add(makeBodyModel(bodies.bodies.find((b) => b.id === id), 1.1, { lit: true }).object);
+    space.scene.add(samples);
     renderer.compile(space.scene, camera);
+    warmUp(space.scene);
+    drawFrame();
+    space.scene.remove(samples);
+    window.__keep = samples;
+    renderer.initTexture(await space.backdrop.ready);
   }
   console.info(
     `隱藏 ${hidden.hidden} 個節點；移除 ${lit.removed} 盞內建燈、保留協作坊內 ${lit.kept} 盞；` +
@@ -685,7 +798,7 @@ try {
     rig.position.set(cx, cy - eyeHeight, cz);
     camera.lookAt(lx, ly, lz);
   }
-  if (shotMode) {
+  if (shotMode || params.has('hooks')) {
     window.__app = {
       THREE,
       scene: school,
@@ -730,8 +843,30 @@ try {
         camera.lookAt(vp.look);
         booths.cull(rig.position.x, rig.position.z);
       },
+      // World position of a clickable, to aim at it like a visitor would.
+      whereIs(buttonOrName, boothId) {
+        const root = boothId ? booths.booths.get(boothId).group : activeScene;
+        let found = null;
+        root.traverseVisible((o) => (o.userData.buttonId === buttonOrName || o.name === buttonOrName) && (found = o));
+        return found?.getWorldPosition(new THREE.Vector3()).toArray() ?? null;
+      },
+      get voyageActive() {
+        return !!voyage?.active;
+      },
+      get bloomOn() {
+        return !!bloom && bloomOn;
+      },
       renderStats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, points: renderer.info.render.points }),
       placeAt: (id) => placeVisitor(booths.viewpoint(id)),
+      viewpoint: (id) => booths.viewpoint(id),
+      schoolModel: root,
+      // False when the visitor stands where their body doesn't fit.
+      get standsFree() {
+        return schoolWalk(rig.position.x, rig.position.z);
+      },
+      get guideKind() {
+        return guide.kind;
+      },
       get wallOpacity() {
         return schoolFader.value;
       },
@@ -745,8 +880,10 @@ try {
           tick(step);
           await new Promise((r) => setTimeout(r, 0)); // let awaited steps (countdown, fades) continue
         }
-        renderer.render(activeScene, camera);
+        drawFrame();
       },
+      // Close-ups with their large maps in place (screenshots).
+      largeMaps: (id) => explore.preload(id),
     };
   }
   requestAnimationFrame(() =>
@@ -755,7 +892,8 @@ try {
       // (Chromium renders WebGL in software there, ~1 s per frame).
       if (shotMode && !xrEmu) {
         renderer.setAnimationLoop(null);
-        if (testMode) tick(0), renderer.render(activeScene, camera);
+        if (testMode) tick(0);
+        drawFrame();
       }
       window.__ready = true;
     })

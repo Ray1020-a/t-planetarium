@@ -10,7 +10,7 @@ import { sizeKm } from '../data/bodyMath.js';
 // the body's model floating above it (slow spin + bob), a "⚠ 大小未依比例" tag and a
 // 〔與地球比大小〕 button. Clicking the model or nameplate opens the intro card
 // (onOpen). Placement: src/config/booth-layout.json; tuning: scene.json → booths.
-export function buildBooths({ boothLayout, bodies, cfg, interaction, onOpen, onCompare, fit = {} }) {
+export function buildBooths({ boothLayout, bodies, cfg, interaction, onOpen, onCompare, canStand, fit = {} }) {
   const group = new THREE.Group();
   group.name = 'booths';
   const byId = Object.fromEntries(bodies.bodies.map((b) => [b.id, b]));
@@ -188,11 +188,13 @@ export function buildBooths({ boothLayout, bodies, cfg, interaction, onOpen, onC
       return false;
     },
     // Where a visitor stands to look at a booth (world), and the point to look at.
+    // Steps a little sideways when something (the lectern) stands right in front of the booth.
     viewpoint(id, dist = cfg.viewDistance) {
       const b = booths.get(id);
       const p = b.group.position;
-      const f = b.place.face;
-      return { x: p.x + Math.cos(f) * dist, z: p.z + Math.sin(f) * dist, look: new THREE.Vector3(p.x, floorY + cfg.lookHeight, p.z) };
+      const spot = (turn) => ({ x: p.x + Math.cos(b.place.face + turn) * dist, z: p.z + Math.sin(b.place.face + turn) * dist });
+      const s = [0, 0.1, -0.1, 0.2, -0.2, 0.3, -0.3, 0.4, -0.4, 0.5, -0.5].map(spot).find((q) => canStand(q.x, q.z)) ?? spot(0);
+      return { ...s, look: new THREE.Vector3(p.x, floorY + cfg.lookHeight, p.z) };
     },
   };
 }

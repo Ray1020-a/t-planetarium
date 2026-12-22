@@ -8,7 +8,7 @@ import * as THREE from 'three';
 //    locks the pointer (so the start screen keeps working).
 //  - VR: each controller casts a ray. Trigger (select) fires a clickable, or teleports
 //    to the point on a teleport surface (teleport-only locomotion: no smooth movement).
-export function createInteraction({ renderer, camera, rig, desktop, getScene, crosshair, onBack }) {
+export function createInteraction({ renderer, camera, rig, desktop, getScene, crosshair, onBack, onFeedback = () => {} }) {
   const clickables = new Map(); // object → onClick
   const raycaster = new THREE.Raycaster();
   raycaster.params.Points = { threshold: 0.03 };
@@ -57,8 +57,13 @@ export function createInteraction({ renderer, camera, rig, desktop, getScene, cr
   let hovered = new Set();
   function setHovered(next) {
     for (const o of hovered) if (!next.has(o)) o.userData.onHover?.(false);
-    for (const o of next) if (!hovered.has(o)) o.userData.onHover?.(true);
+    for (const o of next) if (!hovered.has(o)) o.userData.onHover?.(true), onFeedback('hover');
     hovered = next;
+  }
+
+  function fire(hit) {
+    onFeedback(hit.obj.userData.buttonId === 'close' ? 'close' : 'click', hit.obj);
+    hit.fn(hit);
   }
 
   // --- Desktop ---
@@ -73,7 +78,7 @@ export function createInteraction({ renderer, camera, rig, desktop, getScene, cr
       raycaster.setFromCamera(mouse, camera);
     }
     const hit = pick();
-    if (hit) hit.fn(hit);
+    if (hit) fire(hit);
     else if (!desktop.isLocked) desktop.lock();
   });
 
@@ -134,9 +139,13 @@ export function createInteraction({ renderer, camera, rig, desktop, getScene, cr
     if (!enabled) return;
     setRayFrom(c);
     const hit = pick();
-    if (hit) return hit.fn(hit);
+    if (hit) {
+      // A short buzz in the hand confirms the click.
+      c.userData.gamepad?.hapticActuators?.[0]?.pulse?.(0.4, 40);
+      return fire(hit);
+    }
     const p = teleportPoint();
-    if (p) teleportTo(p);
+    if (p) teleportTo(p), onFeedback('step');
   }
   // Moves the rig so the *headset* (not the rig origin) ends up over p.
   function teleportTo(p) {

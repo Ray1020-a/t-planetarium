@@ -54,6 +54,14 @@ export function createDesktopControls({ camera, rig, domElement, walkable, speed
       const dz = vel.y * dt;
       // Try the full move, then slide along each axis, so walls don't stop you dead.
       const { x, z } = rig.position;
+      if (canWalk.rescue && !canWalk(x, z)) {
+        const to = canWalk.rescue(x, z);
+        if (to) {
+          const d = Math.hypot(to.x - x, to.z - z), step = Math.min(1, (speed * dt) / (d || 1));
+          rig.position.set(x + (to.x - x) * step, rig.position.y, z + (to.z - z) * step);
+          return;
+        }
+      }
       if (canWalk(x + dx, z + dz)) rig.position.set(x + dx, rig.position.y, z + dz);
       else if (canWalk(x + dx, z)) rig.position.x = x + dx;
       else if (canWalk(x, z + dz)) rig.position.z = z + dz;

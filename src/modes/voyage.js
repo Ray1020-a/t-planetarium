@@ -112,7 +112,7 @@ export function createVoyageMode({ space, camera, rig, bodies, cfg, comfort, onC
         continue;
       }
       const sideX = (n % 2 ? 1 : -1) * (5 + (n % 3) * 2.5);
-      const m = makeBodyModel(b, 0.8);
+      const m = makeBodyModel(b, 0.8, { lit: true });
       movers.push(m);
       m.object.position.set(sideX, 1.6 + ((n % 4) - 1.5) * 0.8, z);
       content.add(m.object);
@@ -122,7 +122,7 @@ export function createVoyageMode({ space, camera, rig, bodies, cfg, comfort, onC
       n++;
     }
     // Earth at the start, so the return flight has something to fly home to.
-    const earth = makeBodyModel(byId.earth, 1.2);
+    const earth = makeBodyModel(byId.earth, 1.2, { lit: true });
     earth.object.position.set(-3, 1.6, 8);
     content.add(earth.object);
     const el = makeLabelSprite('地球', 0.7, { glow: '#1d3f80' });
@@ -254,7 +254,7 @@ export function createVoyageMode({ space, camera, rig, bodies, cfg, comfort, onC
   };
 }
 
-const fmtBig = (v) => (v >= 1e8 ? `${(v / 1e8).toFixed(1)} 億` : v >= 1e4 ? `${Math.round(v / 1e4).toLocaleString('en-US')} 萬` : Math.round(v).toLocaleString('en-US'));
+const fmtBig = (v) => (v >= 1e12 ? `${(v / 1e12).toFixed(1)} 兆` : v >= 1e8 ? `${(v / 1e8).toLocaleString('en-US', { maximumFractionDigits: v >= 1e10 ? 0 : 1 })} 億` : v >= 1e4 ? `${Math.round(v / 1e4).toLocaleString('en-US')} 萬` : Math.round(v).toLocaleString('en-US'));
 
 // Console HUD: a canvas redrawn a few times per second; flash() shows a banner line.
 function makeHud() {

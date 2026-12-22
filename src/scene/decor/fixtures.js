@@ -1,19 +1,13 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { makeTextTexture, FONT_FAMILY } from '../../ui/canvasText.js';
-import { loadTexture } from '../textures.js';
+import { planetTexture } from '../textures.js';
 import { makeGlowTexture } from './starPoints.js';
 
 // Real-world-sized exhibit furniture shared by the decor installations.
 // Units are metres; every fixture is built standing on y = 0 in its own frame,
 // with the visitor-facing side toward local +Z.
 
-const TEX_BASE = `${import.meta.env.BASE_URL}textures/solarsystemscope/`;
-const texCache = new Map();
-export function bodyTexture(file) {
-  if (!texCache.has(file)) texCache.set(file, loadTexture(TEX_BASE + file));
-  return texCache.get(file);
-}
 
 export const MATERIALS = {
   // Satin finishes: there is no environment map, so high metalness would render black.
@@ -41,7 +35,7 @@ export function applyExhibitEnvironment(renderer) {
 
 // A celestial body sphere with its Solar System Scope texture, self-lit like a museum display.
 export function makeBody(body, radius, { segments = 32 } = {}) {
-  const map = body.texture ? bodyTexture(body.texture) : null;
+  const map = body.texture ? planetTexture(body.texture) : null;
   const mat =
     body.id === 'sun'
       ? new THREE.MeshBasicMaterial({ map, color: 0xffffff, toneMapped: false })
@@ -52,7 +46,7 @@ export function makeBody(body, radius, { segments = 32 } = {}) {
     const scale = radius / (body.diameterKm / 2);
     const ring = new THREE.Mesh(
       ringGeometry(body.ring.innerKm * scale, body.ring.outerKm * scale),
-      new THREE.MeshBasicMaterial({ map: bodyTexture(body.ring.texture), transparent: true, side: THREE.DoubleSide, depthWrite: false })
+      new THREE.MeshBasicMaterial({ map: planetTexture(body.ring.texture), transparent: true, side: THREE.DoubleSide, depthWrite: false })
     );
     ring.rotation.x = Math.PI / 2;
     mesh.add(ring);

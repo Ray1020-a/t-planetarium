@@ -52,6 +52,7 @@ export function applyPlanetariumLighting({ root, scene, renderer, floorMap, venu
   skyTex.wrapS = THREE.RepeatWrapping; // the panorama wraps horizontally…
   skyTex.wrapT = THREE.MirroredRepeatWrapping; // …but not vertically
   const nightMat = new THREE.MeshBasicMaterial({ map: skyTex, color: cfg.nightSkyTint, side: THREE.DoubleSide });
+  nightMat.color.multiplyScalar(cfg.nightSkyGain); // the photograph itself is very dark
   // The model's ceiling edges lie exactly in the plane of some walls: let the wall win,
   // or the two flicker through each other as a dotted pattern.
   Object.assign(nightMat, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 8 });
@@ -103,7 +104,7 @@ function withPlanarUV(geometry, matrixWorld, tile, angle) {
       const a = p[k].x * c + p[k].z * s;
       const b = -p[k].x * s + p[k].z * c;
       uv[2 * (t + k)] = (vertical ? (facesA ? b : a) : a) / (tile * 2);
-      uv[2 * (t + k) + 1] = (vertical ? p[k].y : b) / tile;
+      uv[2 * (t + k) + 1] = (vertical ? p[k].y : b) / (tile / 2); // the picture is four times as wide as high
     }
   }
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));

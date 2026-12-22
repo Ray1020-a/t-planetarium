@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FONT_FAMILY } from './canvasText.js';
+import { FONT_FAMILY, SERIF_FAMILY } from './canvasText.js';
 
 // 3D panels (intro cards, mode HUDs, menus) drawn on one canvas. They work the same
 // on desktop (crosshair click) and in VR (controller ray), so there is no separate
@@ -47,7 +47,7 @@ export function makePanel({ width = 0.9, blocks = [], buttons = [], accent = '#7
   let y = padding;
   for (const b of blocks) {
     const size = b.size || 34;
-    measure.font = `${b.weight || 500} ${size}px ${FONT_FAMILY}`;
+    measure.font = `${b.weight || 500} ${size}px ${b.serif ? SERIF_FAMILY : FONT_FAMILY}`;
     const lines = wrapText(measure, b.text, inner - (b.bg ? 24 : 0));
     const lh = size * 1.42;
     const h = lines.length * lh + (b.bg ? 20 : 0);
@@ -80,7 +80,7 @@ export function makePanel({ width = 0.9, blocks = [], buttons = [], accent = '#7
       roundRect(g, padding, b.y, inner, b.h, 16);
       g.fill();
     }
-    g.font = `${b.weight || 500} ${b.size}px ${FONT_FAMILY}`;
+    g.font = `${b.weight || 500} ${b.size}px ${b.serif ? SERIF_FAMILY : FONT_FAMILY}`;
     g.fillStyle = b.color || '#e6eeff';
     g.textAlign = b.align || 'left';
     const x = b.align === 'center' ? W / 2 : padding + (b.bg ? 12 : 0);

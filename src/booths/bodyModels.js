@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { bodyTexture } from '../scene/decor/fixtures.js';
-import { makeStarSurface, plutoTexture } from './surfaces.js';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { planetTexture } from '../scene/textures.js';
+import { makeSunlitMaterial, makeAtmosphere, makeRingMaterial, makeStarSurface, makeCorona, makeGalaxyDisc } from '../scene/planetShading.js';
 import { makeStarMaterial, makeStarGeometry, makeGlowTexture, mulberry32 } from '../scene/decor/starPoints.js';
 
 // 3D model of a body at display radius R (metres), for booths (R≈0.2) and the explore
@@ -25,16 +26,21 @@ export function makeBodyModel(body, R, { lit = false } = {}) {
 
   if (form === 'sphere' || form === 'star') {
     const isStar = form === 'star';
-    const map = body.texture ? bodyTexture(body.texture) : body.illustration === 'pluto' ? plutoTexture() : null;
-    const mat = isStar && !map
-      ? makeStarSurface(body.color)
-      : isStar
-      ? new THREE.MeshBasicMaterial({ map, color: map ? 0xffffff : body.color, toneMapped: false })
-      : lit
-        ? new THREE.MeshStandardMaterial({ map, color: map ? 0xffffff : body.color, roughness: 0.95, emissiveMap: map, emissive: map ? 0x4a4a4a : 0x000000 })
-        : new THREE.MeshStandardMaterial({ map, color: map ? 0xffffff : body.color, roughness: 0.9, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: map ? 0.55 : 0.0 });
-    if (!map && !isStar) mat.emissive = new THREE.Color(body.color).multiplyScalar(0.35);
-    const sphere = new THREE.Mesh(new THREE.SphereGeometry(R, R > 1 ? 96 : 40, R > 1 ? 64 : 24), mat);
+    const map = body.texture ? planetTexture(body.texture) : null;
+    const k = R / (body.diameterKm / 2);
+    const ringInfo = body.ring && { inner: body.ring.innerKm * k, outer: body.ring.outerKm * k, map: planetTexture(body.ring.texture) };
+    let mat, attach;
+    if (isStar) mat = makeStarSurface(body.id, body.color, map);
+    else if (lit) ({ mat, attach } = makeSunlitMaterial(body, ringInfo));
+    else mat = new THREE.MeshStandardMaterial({ map, color: map ? 0xffffff : body.color, roughness: 0.9, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: map ? 0.55 : 0 });
+    if (!isStar && !lit && body.normalMap) mat.normalMap = planetTexture(body.normalMap);
+    const sphere = new THREE.Mesh(new THREE.SphereGeometry(R, R > 1 ? 128 : 48, R > 1 ? 96 : 32), mat);
+    attach?.(sphere);
+    // Swaps in larger maps ({ map, normalMap }) for a close-up.
+    api.setMaps = (maps) => {
+      if (isStar) mat.uniforms.uMap.value = maps.map ?? mat.uniforms.uMap.value;
+      else for (const [slot, tex] of Object.entries(maps)) if (tex) mat[slot] = tex, slot === 'map' && (mat.emissiveMap = tex);
+    };
     const spin = new THREE.Group();
     spin.add(sphere);
     api.surface = sphere;
@@ -42,38 +48,30 @@ export function makeBodyModel(body, R, { lit = false } = {}) {
     // A pole that lies on its side is turned partly toward the viewer, so it can be seen.
     if (body.tilt) spin.rotation.set(0, body.tilt > 90 ? 0.7 : 0, THREE.MathUtils.degToRad(body.tilt));
     if (body.ring) {
-      const k = R / (body.diameterKm / 2);
-      const ring = new THREE.Mesh(
-        ringGeometry(body.ring.innerKm * k, body.ring.outerKm * k),
-        new THREE.MeshBasicMaterial({ map: bodyTexture(body.ring.texture), transparent: true, side: THREE.DoubleSide, depthWrite: false })
-      );
+      const ring = new THREE.Mesh(ringGeometry(ringInfo.inner, ringInfo.outer), makeRingMaterial(ringInfo.map, R, { sunlit: lit }));
       ring.rotation.x = Math.PI / 2;
       spin.add(ring);
       // Tipped toward the viewer (front = +z) so the ring is seen open, not edge-on.
       spin.rotation.set(0.42, 0, 0.3);
     }
     root.add(spin);
+    const air = !isStar && !small && makeAtmosphere(body.id, R, { sunlit: lit });
+    if (air) root.add(air);
+    const corona = isStar && makeCorona(body.color || '#ffd28a', R, { size: small ? 2.1 : 2.7, power: small ? 0.55 : 1 });
+    if (corona) root.add(corona.mesh);
     updates.push((t) => {
       sphere.rotation.y = t * (isStar ? 0.05 : 0.25) * (body.retrograde ? -1 : 1);
-      if (mat.uniforms) mat.uniforms.uTime.value = t;
+      if (isStar) mat.uniforms.uTime.value = corona.mat.uniforms.uTime.value = t;
     });
-    if (isStar) {
-      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeGlowTexture(body.color || '#ffd28a'), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
-      glow.scale.setScalar(R * 4.2);
-      root.add(glow);
-    }
   } else if (form === 'belt') {
     // Ceres with the asteroid belt: rocks orbiting in a wide, thin ring.
-    const ceres = new THREE.Mesh(new THREE.IcosahedronGeometry(R * 0.35, 3), new THREE.MeshStandardMaterial({ color: body.color, roughness: 1, emissive: 0x2a2826 }));
-    displace(ceres.geometry, 0.04, 3);
+    const ceres = new THREE.Mesh(new THREE.SphereGeometry(R * 0.42, small ? 40 : 96, small ? 24 : 64), new THREE.MeshStandardMaterial({ map: planetTexture(body.texture), color: 0xdfe4ee, roughness: 1, emissive: lit ? 0x20232c : 0x808080, emissiveMap: planetTexture(body.texture) }));
+    api.setMaps = ({ map }) => map && (ceres.material.map = ceres.material.emissiveMap = map);
     root.add(ceres);
-    const spot = new THREE.Mesh(new THREE.SphereGeometry(R * 0.035, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }));
-    spot.position.copy(latLonToVec(20, -120, R * 0.345));
     api.surface = ceres;
-    api.surfaceR = api.sizeR = R * 0.35;
-    ceres.add(spot); // Occator's bright spots
+    api.surfaceR = api.sizeR = R * 0.42;
     const n = 420;
-    const rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(R * 0.035, 0), new THREE.MeshStandardMaterial({ color: 0x9b958e, roughness: 1, emissive: 0x1c1a18 }), n);
+    const rocks = new THREE.InstancedMesh(rockGeometry(R * 0.035, small ? 0 : 1), new THREE.MeshStandardMaterial({ color: 0x8f8e90, roughness: 1, emissive: 0x100f0e, flatShading: true }), n);
     const rand = mulberry32(5);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3();
     for (let k = 0; k < n; k++) {
@@ -94,8 +92,7 @@ export function makeBodyModel(body, R, { lit = false } = {}) {
     });
   } else if (form === 'comet') {
     // Irregular 16×8×8 nucleus plus coma and a two-part tail.
-    const nucleus = new THREE.Mesh(new THREE.IcosahedronGeometry(R * 0.32, 3), new THREE.MeshStandardMaterial({ color: 0x4a4744, roughness: 1, emissive: 0x141312 }));
-    displace(nucleus.geometry, 0.18, 9);
+    const nucleus = new THREE.Mesh(rockGeometry(R * 0.32, small ? 3 : 5), new THREE.MeshStandardMaterial({ color: 0x37332f, roughness: 1, emissive: 0x0b0a0a }));
     nucleus.scale.set(1.6, 0.8, 0.8);
     root.add(nucleus);
     api.sizeR = R * 0.32 * 1.6; // half of the long axis
@@ -104,12 +101,19 @@ export function makeBodyModel(body, R, { lit = false } = {}) {
     root.add(coma);
     const tail = new THREE.Group();
     const rand = mulberry32(9);
+    // A narrow, straight, bluish gas tail (solar wind) and a broad, curved, yellowish dust
+    // tail (sunlight pressure).
     const dust = [];
-    for (let k = 0; k < (small ? 900 : 2600); k++) {
-      const d = Math.pow(rand(), 0.7) * R * 5;
-      const spread = 0.06 * R + d * 0.22;
-      const curve = d * d * 0.03 / R; // dust tail curves slightly
-      dust.push({ position: [d, (rand() - 0.5) * spread + curve, (rand() - 0.5) * spread], color: k % 3 ? [0.75, 0.85, 1] : [1, 0.92, 0.75], size: 0.004 * (R / 0.2) + rand() * 0.006 * (R / 0.2), phase: -1 });
+    const unit = R / 0.2;
+    for (let k = 0; k < (small ? 900 : 15000); k++) {
+      const gas = k % 5 < 2;
+      const d = Math.pow(rand(), gas ? 0.8 : 0.62) * R * (gas ? 5.4 : 4.6);
+      const width = gas ? 0.05 * R + d * 0.05 : 0.07 * R + d * 0.24;
+      const bend = gas ? 0 : (d * d * 0.045) / R;
+      const spread = () => (rand() + rand() + rand() - 1.5) * width;
+      const fade = (1 - d / (R * 5.5)) * (small ? 1 : 0.85);
+      const c = gas ? [0.45, 0.68, 1] : [1, 0.9, 0.72];
+      dust.push({ position: [d, spread() + bend, spread()], color: c.map((v) => v * fade), size: (small ? 0.004 + rand() * 0.006 : 0.0026 + rand() * 0.0034) * unit, phase: -1 });
     }
     tail.add(new THREE.Points(makeStarGeometry(dust), makeStarMaterial({ twinkle: false })));
     root.add(tail);
@@ -197,7 +201,7 @@ export function makeGalaxy(R, style = 'spiral', color = '#d7e1ff') {
   const rand = mulberry32(style.length * 17);
   const stars = [];
   const small = R < 1;
-  const n = small ? 2200 : 22000;
+  const n = small ? 2200 : 42000;
   const gauss = () => rand() + rand() + rand() + rand() - 2; // ~normal, sd ≈ 0.58
   const WARM = new THREE.Color(1.0, 0.82, 0.56), WHITE = new THREE.Color(0.95, 0.93, 0.95), BLUE = new THREE.Color(0.5, 0.68, 1.0), PINK = new THREE.Color(1.0, 0.45, 0.6);
   const sz = R / 0.2;
@@ -213,7 +217,7 @@ export function makeGalaxy(R, style = 'spiral', color = '#d7e1ff') {
       z = bar ? (rand() - 0.5) * R * 0.22 : Math.sin(a) * r * 0.75;
       y = (rand() - 0.5) * R * 0.08;
       core = bar ? 0.6 : 1 - r / R;
-      if (bar) dim = 0.3;
+      if (bar) dim = small ? 0.3 : 0.2;
     } else {
       const arms = style === 'barred' ? 2 : 2;
       const r = Math.pow(rand(), 0.75) * R;
@@ -223,7 +227,7 @@ export function makeGalaxy(R, style = 'spiral', color = '#d7e1ff') {
         x = (rand() - 0.5) * barLen * 2;
         z = (rand() - 0.5) * barLen * 0.35;
         core = 0.85;
-        dim = 0.45;
+        dim = small ? 0.45 : 0.25;
       } else {
         // Two loose logarithmic arms over a smooth disc (40% of stars), so the arms fade
         // into each other the way real spirals do.
@@ -240,14 +244,12 @@ export function makeGalaxy(R, style = 'spiral', color = '#d7e1ff') {
     const c = core > 0.5 ? WHITE.clone().lerp(WARM, (core - 0.5) * 2) : BLUE.clone().lerp(WHITE, core * 2);
     c.lerp(tint, 0.15);
     if (core < 0.7 && rand() < 0.04) c.copy(PINK); // star-forming regions
-    c.multiplyScalar((small ? 0.7 - core * 0.45 : 0.5 - core * 0.36) * dim); // the crowded centre would otherwise burn out
-    stars.push({ position: [x, y, z], color: [c.r, c.g, c.b], size: (0.0035 + rand() * 0.006 + core * 0.005) * sz * (small ? 1 : 0.7), phase: -1 });
+    c.multiplyScalar((small ? 0.7 - core * 0.45 : 0.5 - core * 0.42) * dim); // the crowded centre would otherwise burn out
+    stars.push({ position: [x, y, z], color: [c.r, c.g, c.b], size: (0.0035 + rand() * 0.006 + core * 0.005) * sz * (small ? 1 : 0.4), phase: -1 });
   }
   const g = new THREE.Group();
   g.add(new THREE.Points(makeStarGeometry(stars), makeStarMaterial({ twinkle: false })));
-  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeGlowTexture('#ffe3b0'), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
-  glow.scale.setScalar(R * (style === 'irregular' ? 0.7 : 0.9));
-  g.add(glow);
+  g.add(makeGalaxyDisc(R, style));
   return g;
 }
 
@@ -331,16 +333,17 @@ function ringGeometry(inner, outer) {
   return geo;
 }
 
-// Lumpy rock: push vertices along their normal by smooth pseudo-noise.
-function displace(geo, amount, seed) {
-  const pos = geo.attributes.position;
-  const v = new THREE.Vector3();
-  const r0 = new THREE.Vector3().fromBufferAttribute(pos, 0).length();
+// Irregular rock with bumps of several sizes.
+function rockGeometry(r, detail) {
+  const geo = mergeVertices(new THREE.IcosahedronGeometry(r, detail).deleteAttribute('normal').deleteAttribute('uv'));
+  const pos = geo.attributes.position, v = new THREE.Vector3();
   for (let k = 0; k < pos.count; k++) {
-    v.fromBufferAttribute(pos, k);
-    const n = Math.sin(v.x * 7 / r0 + seed) * Math.sin(v.y * 5 / r0 + seed * 2) * Math.sin(v.z * 6 / r0 + seed * 3);
-    v.multiplyScalar(1 + n * amount);
+    v.fromBufferAttribute(pos, k).divideScalar(r);
+    let n = 0;
+    for (const [f, amp] of [[2.3, 0.22], [5.9, 0.13], [13.7, 0.06], [29, 0.022]]) n += amp * Math.sin(v.x * f + 1.3) * Math.sin(v.y * f * 1.1 + 4.1) * Math.sin(v.z * f * 0.9 + 2.2) * 1.8;
+    v.multiplyScalar(r * (1 + n));
     pos.setXYZ(k, v.x, v.y, v.z);
   }
   geo.computeVertexNormals();
+  return geo;
 }

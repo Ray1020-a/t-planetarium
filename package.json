@@ -24,7 +24,10 @@
     "shoot-guide": "node scripts/shoot-guide.mjs",
     "shoot-rooms": "node scripts/shoot-rooms.mjs",
     "check-music": "node scripts/check-music.mjs",
-    "fix-overlaps": "node scripts/fix-overlaps.mjs"
+    "fix-overlaps": "node scripts/fix-overlaps.mjs",
+    "build-textures": "node scripts/build-textures.mjs",
+    "plan-walk": "node scripts/plan-walk.mjs",
+    "live-test": "node scripts/live-test.mjs"
   },
   "dependencies": {
     "three": "^0.169.0",

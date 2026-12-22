@@ -120,6 +120,7 @@ function drawGlowTexture(color, { size = 256, blobs = 0, seed = 1 } = {}) {
     g.fillRect(0, 0, size, size);
   }
   const tex = new THREE.CanvasTexture(canvas);
+  tex.userData.shared = true; // cached: not disposed with the objects that use it
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }

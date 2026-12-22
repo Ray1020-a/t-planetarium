@@ -15,3 +15,7 @@ local-assets/fonts/*.ttf
 # 大量單張檢查截圖只留總覽
 screenshots/rooms/
 screenshots/cards/
+
+# 貼圖與星表原始檔（約 150 MB），只提交處理後的 public/textures/
+local-assets/textures/
+screenshots/live/

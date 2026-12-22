@@ -13,6 +13,13 @@
         font-weight: 100 900;
         font-display: block;
       }
+      /* Noto Serif TC (SIL OFL 1.1), poems and names only; license: /fonts/OFL-serif.txt */
+      @font-face {
+        font-family: "Planetarium Noto Serif TC";
+        src: url("/fonts/NotoSerifTC-planetarium.woff2") format("woff2");
+        font-weight: 200 900;
+        font-display: block;
+      }
       html, body { margin: 0; height: 100%; overflow: hidden; background: #04050d; font-family: "Planetarium Noto Sans TC", sans-serif; }
       #app canvas { display: block; }
       #loading {
@@ -56,6 +63,7 @@
       }
       #crosshair.active { background: #ffe08a; width: 14px; height: 14px; margin: -7px 0 0 -7px; box-shadow: 0 0 8px #ffb347; }
       body.locked #crosshair { display: block; }
+      body.locked #VRButton { display: none !important; }
       #toast {
         position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 7; padding: 8px 16px; border-radius: 8px;
         background: rgba(8,14,40,0.9); color: #e6efff; border: 1px solid #5b8cff; font-size: 15px; display: none;

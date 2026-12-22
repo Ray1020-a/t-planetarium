@@ -35,4 +35,16 @@ const out = await subsetFont(fs.readFileSync(SRC), text, { targetFormat: 'woff2'
 fs.mkdirSync(OUT_DIR, { recursive: true });
 fs.writeFileSync(OUT, out);
 fs.copyFileSync('local-assets/fonts/OFL.txt', path.join(OUT_DIR, 'OFL.txt'));
+// Serif for the poems and the names shown on arrival.
+const SERIF = 'local-assets/fonts/NotoSerifTC[wght].ttf';
+if (fs.existsSync(SERIF)) {
+  const read = (f) => JSON.parse(fs.readFileSync(f, 'utf-8'));
+  const used = new Set('VR數實天文館0123456789〈〉《》・—，。「」 ');
+  for (const c of Object.values(read('src/data/culture.json').items)) for (const ch of c.quote + c.from) used.add(ch);
+  for (const b of read('src/data/bodies.json').bodies) for (const ch of b.name) used.add(ch);
+  const sub = await subsetFont(fs.readFileSync(SERIF), [...used].join(''), { targetFormat: 'woff2' });
+  fs.writeFileSync(path.join(OUT_DIR, 'NotoSerifTC-planetarium.woff2'), sub);
+  fs.copyFileSync('local-assets/fonts/OFL-serif.txt', path.join(OUT_DIR, 'OFL-serif.txt'));
+  console.log(`明體 ${used.size} 個字元（${(sub.length / 1024).toFixed(0)} KB）`);
+} else console.warn(`找不到 ${SERIF}，沿用已提交的明體子集`);
 console.log(`${chars.size} 個字元，${files.length} 個檔案 → ${OUT}（${(out.length / 1024).toFixed(0)} KB）`);
